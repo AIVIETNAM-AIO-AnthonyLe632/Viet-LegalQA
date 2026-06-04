@@ -1,1 +1,5 @@
-data/raw/hf_datasets/*
+data*
+.env
+.env
+/aio_agentic_rag.egg-info
+*.pyc
