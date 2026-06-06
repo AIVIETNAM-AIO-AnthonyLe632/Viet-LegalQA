@@ -33,7 +33,7 @@ api = [
     # BM25
     "rank-bm25>=0.2.2",
 
-    # Reranker
+    # Reranker + NLI faithfulness checker
     "sentence-transformers>=5.5.0",
     "transformers>=5.8.1",
     "torch>=2.10.0",
@@ -56,6 +56,11 @@ ingest = [
     "huggingface-hub>=1.15.0",
     "beautifulsoup4>=4.12.0",
     "lxml>=5.0.0",
+]
+vn-nlp = [
+    # Vietnamese word segmentation for BM25 (install one):
+    "underthesea>=6.8.0",   # recommended — full NLP suite, most accurate
+    # "pyvi>=0.1.0",        # lightweight pure-Python alternative
 ]
 dev = [
     "pytest>=8.0.0",

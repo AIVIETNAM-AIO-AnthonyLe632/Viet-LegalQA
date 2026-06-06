@@ -3,3 +3,5 @@ data*
 .env
 /aio_agentic_rag.egg-info
 *.pyc
+.env
+*.pt

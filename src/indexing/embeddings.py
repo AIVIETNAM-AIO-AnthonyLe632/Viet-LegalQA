@@ -44,7 +44,7 @@ class VLLMEmbeddings(Embeddings):
                     raise
                 print(f"\n[embed] timeout/connection error (attempt {attempt + 1}/{_MAX_RETRIES}), retrying in {delay:.0f}s: {exc}")
                 time.sleep(delay)
-                delay = min(delay * 2, 120.0)
+                delay = min(delay * 2, 300.0)
 
     def _embed(self, texts: list[str]) -> list[list[float]]:
         """Serial embedding — used for single queries at inference time."""

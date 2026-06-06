@@ -133,6 +133,31 @@ def graph_traverse_tool(
 
 
 @tool
+def ppr_search_tool(
+    query: str,
+    k: int = config.retrieval.k,
+    initial_k: int = 3,
+    alpha: float = 0.85,
+) -> str:
+    """
+    Retrieve documents using Personalized PageRank over the citation graph.
+    Seeds with dense search, then ranks all reachable nodes by PPR score.
+    Prefer this over graph_traverse_tool when you need ranked graph results
+    rather than BFS expansion.
+    Returns:
+        JSON string list of {page_content, metadata} dicts.
+    """
+    from src.retrieval.ppr import ppr_search
+
+    docs = ppr_search(
+        _get_store(), _get_graph(), query,
+        k=k, initial_k=initial_k, alpha=alpha,
+        edge_types=set(config.retrieval.graph_edge_types),
+    )
+    return json.dumps([_doc_to_dict(d) for d in docs], ensure_ascii=False)
+
+
+@tool
 def generate_answer_tool(query: str, docs_json: str) -> str:
     """
     Generate an answer from retrieved documents using the configured LLM.

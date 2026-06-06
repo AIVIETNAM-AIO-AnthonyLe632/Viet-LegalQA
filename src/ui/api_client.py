@@ -6,6 +6,34 @@ import requests
 
 BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8001").rstrip("/")
 
+# ---------------------------------------------------------------------------
+# Strategy-aware timeouts
+# ---------------------------------------------------------------------------
+# naive / hybrid / reranker are fast (dense/BM25 only, no graph work).
+# graph / ppr / agentic chain: graph traversal → up to k parent-expansion
+# Chroma lookups → LLM generation with wide context → CoVe (2 LLM calls +
+# N NLI checks) → faithfulness NLI.  With k=20 this can exceed 6 minutes.
+#
+# Base seconds per strategy:
+_TIMEOUT_BY_STRATEGY: dict[str, int] = {
+    "naive":    120,   # dense only — fast
+    "hybrid":   150,   # BM25 + dense + RRF
+    "reranker": 200,   # hybrid + CrossEncoder reranker
+    "graph":    480,   # graph BFS + parent expansion + CoVe + NLI
+    "ppr":      480,   # PageRank + parent expansion + CoVe + NLI
+    "agentic":  480,   # intent routing → may hit graph/reranker path
+}
+_DEFAULT_TIMEOUT = 300   # fallback for unknown strategies
+_DEFAULT_K       = 5     # k at which the base timeout was calibrated
+
+
+def _query_timeout(strategy: str, k: int) -> int:
+    """Return HTTP timeout (seconds) scaled by strategy and k."""
+    base  = _TIMEOUT_BY_STRATEGY.get(strategy, _DEFAULT_TIMEOUT)
+    # +60 s for each additional 5 docs above the default k=5
+    extra = max(0, (k - _DEFAULT_K) // 5) * 60
+    return base + extra
+
 
 def health() -> dict:
     try:
@@ -21,19 +49,26 @@ def health() -> dict:
 
 
 def query(question: str, strategy: str, k: int) -> dict:
+    timeout = _query_timeout(strategy, k)
     try:
         r = requests.post(
             f"{BASE_URL}/query",
             json={"question": question, "strategy": strategy, "k": k},
-            timeout=120,
+            timeout=timeout,
         )
         r.raise_for_status()
         return r.json()
     except requests.HTTPError as e:
-        detail = e.response.json().get("detail", str(e)) if e.response else str(e)
+        detail = _error_detail(e)
         return {"error": detail}
     except requests.Timeout:
-        return {"error": "Request timed out — the query took too long to complete."}
+        return {
+            "error": (
+                f"Request timed out after {timeout} s. "
+                f"Strategy '{strategy}' with k={k} is compute-heavy — "
+                "try reducing k or switching to 'hybrid'/'reranker'."
+            )
+        }
     except requests.ConnectionError:
         return {"error": "Cannot reach API. Is the FastAPI server running?"}
     except Exception as e:
@@ -60,9 +95,25 @@ def run_benchmark(
         r.raise_for_status()
         return r.json()
     except requests.HTTPError as e:
-        detail = e.response.json().get("detail", str(e)) if e.response else str(e)
+        detail = _error_detail(e)
         return {"error": detail}
     except requests.ConnectionError:
         return {"error": "Cannot reach API. Is the FastAPI server running?"}
     except Exception as e:
         return {"error": str(e)}
+
+
+def _error_detail(e: requests.HTTPError) -> str:
+    """Extract FastAPI's JSON detail from non-2xx responses.
+
+    requests.Response is falsey for 4xx/5xx statuses, so use an explicit
+    None check or the UI will hide the backend's useful error message.
+    """
+    response = e.response
+    if response is None:
+        return str(e)
+    try:
+        payload = response.json()
+    except ValueError:
+        return response.text or str(e)
+    return payload.get("detail", str(e)) if isinstance(payload, dict) else str(e)

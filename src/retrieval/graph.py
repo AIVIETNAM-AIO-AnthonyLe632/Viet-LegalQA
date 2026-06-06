@@ -23,6 +23,20 @@ _EDGE_TYPES = {
     "Văn bản liên quan khác",
 }
 
+# Performance guard-rails
+# ─────────────────────────────────────────────────────────────────────────────
+# Without caps the BFS expands exponentially: 3 seeds → ~20 hop-1 nodes →
+# ~200 hop-2 nodes. Then dense_search(metadata_filter={"doc_id":{"$in":[…200]}})
+# forces Chroma to scan every vector and check ID membership — O(n_vectors ×
+# n_ids) — which is catastrophic on a 178 K-node / 897 K-edge graph.
+#
+# _MAX_FRONTIER_PER_HOP  caps the BFS frontier at each hop level.
+# _MAX_EXTRA_NODES       caps the $in filter before the Chroma fetch.
+#   Nodes are kept in BFS-discovery order (hop-1 before hop-2), so the most
+#   relevant neighbours are always included.
+_MAX_FRONTIER_PER_HOP = 50
+_MAX_EXTRA_NODES      = 40
+
 
 def build_graph(relationships: list[dict], save_path: str | None = None) -> nx.DiGraph:
     """Build a directed graph from the HF relationships config rows."""
@@ -64,18 +78,27 @@ def graph_search(
     allowed = edge_types or _EDGE_TYPES
 
     seed_docs = dense_search(store, query, k=initial_k)
-    seed_ids = {d.metadata.get("doc_id", "") for d in seed_docs}
+    seed_ids  = {d.metadata.get("doc_id", "") for d in seed_docs}
 
     if trace is not None:
         sample = ", ".join(list(seed_ids)[:3])
         suffix = "…" if len(seed_ids) > 3 else ""
-        trace.append({"icon": "🔍", "label": "Dense seed search", "detail": f"{len(seed_docs)} seed nodes: {sample}{suffix}"})
+        trace.append({
+            "icon": "🔍", "label": "Dense seed search",
+            "detail": f"{len(seed_docs)} seed nodes: {sample}{suffix}",
+            "latency_ms": 0,
+        })
 
-    reachable: set[str] = set(seed_ids)
-    frontier = set(seed_ids)
+    # BFS — track discovery order (list) so we can cap the $in filter while
+    # still preferring hop-1 nodes over hop-2 nodes.
+    reachable: set[str]       = set(seed_ids)
+    extra_ordered: list[str]  = []   # non-seed nodes in BFS discovery order
+    frontier                  = set(seed_ids)
+
     for hop in range(max_hops):
-        next_frontier: set[str] = set()
+        next_frontier:   set[str] = set()
         edge_types_seen: set[str] = set()
+
         for node in frontier:
             if node not in graph:
                 continue
@@ -89,28 +112,55 @@ def graph_search(
                 if rel in allowed and neighbor not in reachable:
                     next_frontier.add(neighbor)
                     edge_types_seen.add(rel)
-        reachable |= next_frontier
-        frontier = next_frontier
+
+        # ── Cap frontier to prevent exponential expansion ──────────────────
+        raw_frontier_size = len(next_frontier)
+        if raw_frontier_size > _MAX_FRONTIER_PER_HOP:
+            next_frontier = set(list(next_frontier)[:_MAX_FRONTIER_PER_HOP])
+
+        reachable     |= next_frontier
+        extra_ordered += [n for n in next_frontier if n not in seed_ids]
+        frontier       = next_frontier
+
         if trace is not None:
             if next_frontier:
-                rels = ", ".join(list(edge_types_seen)[:2])
+                rels   = ", ".join(list(edge_types_seen)[:2])
                 suffix = "…" if len(edge_types_seen) > 2 else ""
-                trace.append({"icon": "🕸️", "label": f"Graph hop {hop + 1}", "detail": f"+{len(next_frontier)} nodes via [{rels}{suffix}]"})
+                cap_note = (f" (capped {raw_frontier_size}→{len(next_frontier)})"
+                            if raw_frontier_size > _MAX_FRONTIER_PER_HOP else "")
+                trace.append({
+                    "icon": "🕸️", "label": f"Graph hop {hop + 1}",
+                    "detail": f"+{len(next_frontier)} nodes via [{rels}{suffix}]{cap_note}",
+                    "latency_ms": 0,
+                })
             else:
-                trace.append({"icon": "🕸️", "label": f"Graph hop {hop + 1}", "detail": "no new nodes — frontier exhausted"})
+                trace.append({
+                    "icon": "🕸️", "label": f"Graph hop {hop + 1}",
+                    "detail": "no new nodes — frontier exhausted",
+                    "latency_ms": 0,
+                })
         if not frontier:
             break
 
+    # ── Fetch expanded nodes (cap $in filter to _MAX_EXTRA_NODES) ─────────
     all_docs: list[Document] = list(seed_docs)
-    extra_ids = reachable - seed_ids
-    if extra_ids:
-        id_filter = {"doc_id": {"$in": list(extra_ids)}}
+    n_total_extra = len(extra_ordered)
+    capped_extra  = extra_ordered[:_MAX_EXTRA_NODES]   # hop-1 first, then hop-2
+
+    if capped_extra:
+        id_filter  = {"doc_id": {"$in": capped_extra}}
         extra_docs = dense_search(store, query, k=k * 2, metadata_filter=id_filter)
         all_docs.extend(extra_docs)
         if trace is not None:
-            trace.append({"icon": "📥", "label": "Fetch expanded nodes", "detail": f"{len(extra_docs)} docs from {len(extra_ids)} expanded nodes"})
+            cap_note = (f" (capped to {_MAX_EXTRA_NODES}/{n_total_extra})"
+                        if n_total_extra > _MAX_EXTRA_NODES else "")
+            trace.append({
+                "icon": "📥", "label": "Fetch expanded nodes",
+                "detail": f"{len(extra_docs)} docs from {len(capped_extra)} nodes{cap_note}",
+                "latency_ms": 0,
+            })
 
-    seen: set[str] = set()
+    seen:   set[str]       = set()
     deduped: list[Document] = []
     for doc in all_docs:
         key = f"{doc.metadata.get('doc_id', '')}_{doc.metadata.get('chunk_index', 0)}"
@@ -120,6 +170,10 @@ def graph_search(
 
     result = deduped[:k]
     if trace is not None:
-        trace.append({"icon": "📄", "label": "Graph result", "detail": f"{len(result)} docs from {len(reachable)} total reachable nodes"})
+        trace.append({
+            "icon": "📄", "label": "Graph result",
+            "detail": f"{len(result)} docs from {len(reachable)} total reachable nodes",
+            "latency_ms": 0,
+        })
 
     return result

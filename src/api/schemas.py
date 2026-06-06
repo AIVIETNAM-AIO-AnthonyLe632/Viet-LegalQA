@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any, Literal
 from pydantic import BaseModel, Field
 
-Strategy = Literal["naive", "hybrid", "reranker", "graph", "agentic"]
+Strategy = Literal["naive", "hybrid", "reranker", "graph", "ppr", "agentic"]
 
 
 class QueryRequest(BaseModel):
@@ -29,6 +29,38 @@ class TraceStep(BaseModel):
     latency_ms: float = 0.0
 
 
+class QueryAnalysisResult(BaseModel):
+    """Structured output of the query-understanding component."""
+    intent: str = ""
+    entities: list[str] = []
+    citations: list[str] = []
+    temporal: dict | None = None
+    rewritten_query: str = ""
+
+
+# ---------------------------------------------------------------------------
+# XAI (Explainability) models
+# ---------------------------------------------------------------------------
+
+class NLISentenceDetail(BaseModel):
+    """Per-sentence three-way NLI breakdown for faithfulness XAI panel."""
+    sentence:       str
+    entailment:     float   # probability premise entails sentence
+    neutral:        float   # probability no strong relationship
+    contradiction:  float   # probability premise contradicts sentence
+    passed:         bool    # True if entailment >= SENTENCE_THRESHOLD
+
+
+class CoVeClaimDetail(BaseModel):
+    """Per-claim CoVe verification result for XAI panel."""
+    text:           str     # verbatim claim extracted from the answer
+    verification_q: str     # question used to retrieve evidence for this claim
+    supported:      bool    # True if entailment >= threshold
+    entailment:     float
+    neutral:        float
+    contradiction:  float
+
+
 class QueryResponse(BaseModel):
     question: str
     strategy: Strategy
@@ -36,6 +68,17 @@ class QueryResponse(BaseModel):
     sources: list[SourceDocument]
     latency_ms: float
     trace: list[TraceStep] = []
+    analysis: QueryAnalysisResult | None = None
+    faithfulness_score: float | None = None  # fraction of sentences NLI-entailed
+    abstained: bool = False                   # True if answer was replaced by refusal
+    cove_n_unverified: int | None = None      # claims CoVe could not verify (None = skipped)
+    cove_revision_made: bool = False          # True if CoVe rewrote the answer
+
+    # ── XAI fields ──────────────────────────────────────────────────────────
+    nli_detail:        list[NLISentenceDetail] = []   # per-sentence NLI scores
+    avg_contradiction: float | None            = None  # mean contradiction across sentences
+    avg_neutral:       float | None            = None  # mean neutral across sentences
+    cove_claims:       list[CoVeClaimDetail]   = []   # per-claim CoVe analysis
 
 
 class BenchmarkRequest(BaseModel):

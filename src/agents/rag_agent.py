@@ -7,6 +7,7 @@ from src.tools.retrieval_tools import (
     generate_answer_tool,
     graph_traverse_tool,
     hybrid_search_tool,
+    ppr_search_tool,
     rerank_tool,
 )
 
@@ -28,7 +29,8 @@ grounded, cited answers. Follow the agentic-rag skill for the full decision proc
 ### Step 2 — Route to retrieval
 | Type | Tool | Notes |
 |------|------|-------|
-| `multi_hop` | `graph_traverse_tool` | Follows amendment/reference chains |
+| `multi_hop` | `ppr_search_tool` | PPR diffuses relevance through citation graph |
+| `multi_hop` (fallback) | `graph_traverse_tool` | BFS if PPR finds no seeds in graph |
 | `temporal` | `hybrid_search_tool` | Apply date range metadata filter |
 | `factual` | `hybrid_search_tool` | Apply any available metadata filter |
 | `reasoning` | `hybrid_search_tool` → `rerank_tool` | Higher k, rerank for precision |
@@ -59,6 +61,7 @@ RAG_AGENT_CONFIG = {
         hybrid_search_tool,
         rerank_tool,
         graph_traverse_tool,
+        ppr_search_tool,
         generate_answer_tool,
     ],
     "skills": ["./skills/"],
