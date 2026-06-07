@@ -64,7 +64,6 @@ class RetrievalConfig:
     rrf_k: int
     reranker_model: str
     graph_max_hops: int
-    graph_edge_types: list[str]
 
 
 @dataclass
@@ -162,7 +161,6 @@ def _build_config(raw: dict) -> Config:
         rrf_k=rt["rrf_k"],
         reranker_model=rt["reranker_model"],
         graph_max_hops=rt["graph_max_hops"],
-        graph_edge_types=rt["graph_edge_types"],
     )
 
     gen = raw["generation"]

@@ -142,10 +142,18 @@ def _strategy_retrieve(
 
 def _agentic_retrieve(question: str, k: int, analysis=None):
     from src.tools.retrieval_tools import _get_bm25, _get_graph, _get_store
+    from src.retrieval.filters import apply_temporal, dedup_docs, doc_number_citations
 
     trace:   list[dict] = []
     t_total = time.perf_counter()
     intent  = analysis.intent if analysis is not None else "factual"
+
+    store = _get_store()
+    bm25  = _get_bm25()
+
+    # Explicit document-number citations ("100/2019/NĐ-CP") are the most precise
+    # signal we have — route them to an exact lookup regardless of intent.
+    cite_refs = doc_number_citations(analysis.citations) if analysis is not None else []
 
     # Build trace context from query analysis
     trigger = ""
@@ -160,41 +168,77 @@ def _agentic_retrieve(question: str, k: int, analysis=None):
     })
 
     if intent == "multi_hop":
+        from src.retrieval.ppr import ppr_search
         from src.retrieval.graph import graph_search
         trace.append({
             "icon": "➡️", "label": "Route",
-            "detail": "graph_traverse (multi-hop relationship chain)", "latency_ms": 0.0,
+            "detail": "PPR (multi-hop relationship chain), graph BFS fallback",
+            "latency_ms": 0.0,
         })
-        docs = graph_search(_get_store(), _get_graph(), question, k=k, trace=trace)
+        # Personalized PageRank ranks reachable nodes by citation-graph proximity
+        # to the seeds (matches the documented multi_hop→PPR routing). Fall back
+        # to BFS only if PPR returns too few docs (e.g. seeds not in the graph).
+        docs = ppr_search(store, _get_graph(), question, k=k, trace=trace)
+        if len(docs) < 2:
+            docs = graph_search(store, _get_graph(), question, k=k, trace=trace)
 
     elif intent == "temporal":
         from src.retrieval.hybrid import hybrid_search
         trace.append({
             "icon": "➡️", "label": "Route",
-            "detail": "hybrid_search (temporal query)", "latency_ms": 0.0,
+            "detail": "hybrid_search → temporal status/date filter", "latency_ms": 0.0,
         })
         t0   = time.perf_counter()
-        docs = hybrid_search(_get_store(), _get_bm25(), question, k=k, trace=trace)
+        # Over-fetch, then post-filter by effective/expired status and issue year.
+        # The extracted temporal constraint was previously discarded here.
+        candidates = hybrid_search(store, bm25, question, k=max(k * 3, k), trace=trace)
         trace[-1]["latency_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        docs = apply_temporal(
+            candidates,
+            analysis.temporal if analysis is not None else None,
+            k=k, trace=trace,
+        )
 
-    else:  # factual | reasoning → hybrid + rerank
+    else:  # factual | reasoning → (decompose if compound →) hybrid + rerank
         from src.retrieval.hybrid import hybrid_search
         from src.retrieval.reranker import rerank
+        from src.retrieval.decompose import decompose_retrieve
         trace.append({
             "icon": "➡️", "label": "Route",
-            "detail": f"hybrid_search → reranker ({intent})", "latency_ms": 0.0,
+            "detail": f"hybrid_search → reranker ({intent}); decompose if compound",
+            "latency_ms": 0.0,
         })
-        t0         = time.perf_counter()
-        candidates = hybrid_search(_get_store(), _get_bm25(), question, k=k * 2, trace=trace)
-        t1         = time.perf_counter()
-        try:
-            docs = rerank(question, candidates, k=k)
-            trace.append(_ts("📊", "CrossEncoder reranker",
-                             f"{len(candidates)} candidates → top {len(docs)} docs", t1))
-        except Exception as exc:
-            docs = candidates[:k]
-            trace.append(_ts("⚠️", "CrossEncoder reranker",
-                             f"failed, using hybrid top {len(docs)} docs: {exc}", t1))
+
+        def _hybrid_rerank(q: str, k: int):
+            cands = hybrid_search(store, bm25, q, k=k * 2)
+            try:
+                return rerank(q, cands, k=k)
+            except Exception as exc:
+                print(f"[agentic] rerank failed, using hybrid top-{k}: {exc}")
+                return cands[:k]
+
+        # decompose_retrieve gates internally: compound queries get split,
+        # retrieved per-sub, and round-robin merged; atomic queries are just one
+        # _hybrid_rerank call (no added cost beyond the cheap is_compound check).
+        t1   = time.perf_counter()
+        docs = decompose_retrieve(
+            question, _hybrid_rerank, k=k, analysis=analysis, trace=trace
+        )
+        trace.append(_ts("📊", "Hybrid → reranker", f"top {len(docs)} docs", t1))
+
+    # ── Citation-first augmentation ─────────────────────────────────────────
+    # If the user named a specific văn bản (số hiệu), surface exact matches
+    # ahead of the intent-based results. BM25 nails exact document numbers that
+    # dense similarity tends to dilute; merging keeps semantic recall too.
+    if cite_refs:
+        from src.retrieval.bm25 import bm25_search
+        t_cite    = time.perf_counter()
+        cite_hits = bm25_search(bm25, " ".join(cite_refs), k=k)
+        merged    = dedup_docs(cite_hits, docs, k=max(k, len(docs)))
+        trace.append(_ts("📌", "Citation-first lookup",
+                         f"exact refs {cite_refs[:2]} → {len(cite_hits)} hits "
+                         f"prepended ({len(merged)} docs total)", t_cite))
+        docs = merged
 
     latency_ms = (time.perf_counter() - t_total) * 1000
     return docs, latency_ms, trace
@@ -268,21 +312,42 @@ async def query(request: QueryRequest) -> QueryResponse:
     abstained                 = False
     faith_result              = None   # saved for XAI
     try:
-        from src.agents.faithfulness import check_faithfulness
+        from src.agents.faithfulness import check_faithfulness, _ABSTAIN_MSG_VI
         t_faith      = time.perf_counter()
         faith        = check_faithfulness(original_answer, docs_list)
         faith_result = faith               # ← keep for XAI
         faith_score  = faith.score
-        status       = "⚠️ abstaining" if faith.should_abstain else "✅ passed"
         n_flagged    = len(faith.flagged)
+
+        # ── Combined abstention gate ────────────────────────────────────────
+        # Two independent signals, either of which triggers a refusal:
+        #   1. Sentence-level grounding (faithfulness): too few sentences entailed.
+        #   2. Claim-level CoVe verdict: any claim is *contradicted* by the docs,
+        #      or the supported-claim fraction is below policy. This catches the
+        #      dangerous "reads fluent, passes faithfulness, but the substantive
+        #      claims aren't grounded" case that sentence-level NLI alone misses.
+        cove_abstain = bool(cove_result and cove_result.should_abstain)
+        reasons = []
+        if faith.should_abstain:
+            reasons.append("low grounding")
+        if cove_abstain:
+            if cove_result.n_contradicted:
+                reasons.append(f"{cove_result.n_contradicted} contradicted claim(s)")
+            else:
+                reasons.append(f"support rate {cove_result.support_rate:.0%}")
+
+        if reasons:
+            answer    = faith.abstain_message or _ABSTAIN_MSG_VI
+            abstained = True
+            status    = "⚠️ abstaining (" + "; ".join(reasons) + ")"
+        else:
+            status    = "✅ passed"
+
         trace.append(_ts(
-            "🔍", "Faithfulness check",
-            f"score={faith.score:.0%} | {status} | {n_flagged} sentence(s) flagged",
+            "🔍", "Faithfulness + claim check",
+            f"faith={faith.score:.0%} | {status} | {n_flagged} sentence(s) flagged",
             t_faith,
         ))
-        if faith.should_abstain:
-            answer    = faith.abstain_message
-            abstained = True
     except Exception as exc:
         print(f"[query] faithfulness check failed (skipped): {exc}")
 
@@ -321,6 +386,7 @@ async def query(request: QueryRequest) -> QueryResponse:
             text           = c.text,
             verification_q = c.verification_q,
             supported      = c.supported,
+            status         = c.status,
             entailment     = c.entailment,
             neutral        = c.neutral,
             contradiction  = c.contradiction,
@@ -340,6 +406,10 @@ async def query(request: QueryRequest) -> QueryResponse:
         abstained          = abstained,
         cove_n_unverified  = cove_n_unverified,
         cove_revision_made = cove_revision_made,
+        cove_n_contradicted = cove_result.n_contradicted   if cove_result else None,
+        cove_n_not_proven   = cove_result.n_not_proven     if cove_result else None,
+        cove_support_rate   = cove_result.support_rate     if cove_result else None,
+        cove_avg_entailment = cove_result.avg_entailment   if cove_result else None,
         # XAI
         nli_detail         = nli_detail_out,
         avg_contradiction  = round(faith_result.avg_contradiction, 3) if faith_result else None,

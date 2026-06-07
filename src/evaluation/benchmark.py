@@ -106,6 +106,7 @@ def _retrieve_agentic(query: str, k: int = 5) -> list[Document]:
     from src.retrieval.dense import dense_search
     from src.retrieval.graph import graph_search
     from src.retrieval.hybrid import hybrid_search
+    from src.retrieval.ppr import ppr_search
     from src.retrieval.reranker import rerank
     from src.tools.retrieval_tools import _get_bm25, _get_graph, _get_store
 
@@ -115,12 +116,21 @@ def _retrieve_agentic(query: str, k: int = 5) -> list[Document]:
     q_lower = query.lower()
 
     if any(kw in q_lower for kw in ["sửa đổi", "thay thế", "bãi bỏ", "tham chiếu", "được quy định tại"]):
-        docs = graph_search(store, graph, query, k=k, initial_k=3, max_hops=2)
+        # multi-hop signal → PPR (graph-proximity ranking), BFS fallback.
+        docs = ppr_search(store, graph, query, k=k, initial_k=3)
+        if len(docs) < 2:
+            docs = graph_search(store, graph, query, k=k, initial_k=3, max_hops=2)
     elif any(kw in q_lower for kw in ["còn hiệu lực", "hết hiệu lực", "sau năm", "trước năm", "từ ngày"]):
         docs = hybrid_search(store, bm25, query, k=k)
     else:
-        candidates = hybrid_search(store, bm25, query, k=k * 2)
-        docs = rerank(query, candidates, k=k)
+        # factual / reasoning → decompose-if-compound, then hybrid + rerank.
+        from src.retrieval.decompose import decompose_retrieve
+
+        def _hybrid_rerank(q: str, k: int):
+            cands = hybrid_search(store, bm25, q, k=k * 2)
+            return rerank(q, cands, k=k)
+
+        docs = decompose_retrieve(query, _hybrid_rerank, k=k)
 
     if len(docs) < 2:
         docs = dense_search(store, query, k=k)
@@ -167,6 +177,8 @@ def run_benchmark(
     use_ragas: bool = False,
     per_type_breakdown: bool = False,
     check_faithfulness: bool = False,
+    labeled_only: bool = True,
+    subset: str | None = None,
 ) -> dict[str, dict]:
     """
     Run each strategy against the gold set and return per-strategy metric summaries.
@@ -180,6 +192,15 @@ def run_benchmark(
     use_ragas        : generate answers and run RAGAS faithfulness/relevancy
     per_type_breakdown: compute separate metric averages per query_type
     check_faithfulness: run our custom NLI faithfulness gate on generated answers
+    labeled_only     : keep only entries with a non-empty expected_doc_ids.
+                       IR metrics (recall/ndcg/mrr/precision/map) are 0.0 by
+                       definition when no relevant IDs exist, so including
+                       unlabeled rows drags every average toward zero and makes
+                       strategy comparison meaningless. Defaults to True so every
+                       caller (CLI, API, UI, eval tools) reports real numbers;
+                       pass False only if you deliberately want the raw set.
+    subset           : keep only entries whose "subset" field matches (e.g.
+                       "citation", "multi_hop", "topic"). None = all subsets.
 
     Returns
     -------
@@ -192,8 +213,33 @@ def run_benchmark(
     _output_dir = output_dir or config.paths.results
 
     entries = load_gold_set(_gold_path)
+
+    # ── Filter BEFORE sampling ───────────────────────────────────────────────
+    # The gold set lists unlabeled "needs_review" rows first; a naive
+    # entries[:sample_n] would sample exactly those and report all-zero metrics.
+    if subset:
+        entries = [e for e in entries if e.get("subset") == subset]
+    if labeled_only:
+        # A row counts as scorable only if it has expected_doc_ids AND is not
+        # still flagged needs_review. Rows whose expected_doc_ids were filled
+        # with the *entire* candidate list (a placeholder, not a curated gold
+        # label) keep label_status=="needs_review" — including them would
+        # inflate Recall/precision by crediting tangential candidates as relevant.
+        entries = [
+            e for e in entries
+            if e.get("expected_doc_ids") and e.get("label_status") != "needs_review"
+        ]
     if sample_n:
         entries = entries[:sample_n]
+
+    n_labeled = sum(1 for e in entries if e.get("expected_doc_ids"))
+    print(f"[benchmark] {len(entries)} queries selected "
+          f"({n_labeled} labeled, {len(entries) - n_labeled} unlabeled)", flush=True)
+    if not entries:
+        raise ValueError(
+            "No gold-set entries selected. Check --subset, --sample, and "
+            "--labeled-only/--no-labeled-only."
+        )
 
     selected = strategies or list(STRATEGIES.keys())
     # Need LLM answers if either generation-dependent option is on
@@ -325,6 +371,14 @@ def run_benchmark(
             writer.writeheader()
             writer.writerows(csv_rows)
     print(f"\nResults saved → {csv_path}")
+
+    run_benchmark.last_csv_path = str(csv_path)
+    run_benchmark.last_selection = {
+        "n_queries": len(entries),
+        "n_labeled": n_labeled,
+        "labeled_only": labeled_only,
+        "subset": subset or "all",
+    }
 
     _print_table(
         {k: {mk: mv for mk, mv in v.items() if not mk.startswith("_")}

@@ -27,7 +27,7 @@ def hybrid_search(
     Fuse BM25 and dense results via RRF.
     Returns top-k unique documents ranked by combined score.
     """
-    bm25_results = bm25_search(bm25_index, query, k=bm25_k)
+    bm25_results = bm25_search(bm25_index, query, k=bm25_k, metadata_filter=metadata_filter)
     dense_results = dense_search(store, query, k=dense_k, metadata_filter=metadata_filter)
 
     if trace is not None:

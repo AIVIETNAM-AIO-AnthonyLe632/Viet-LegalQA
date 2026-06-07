@@ -5,8 +5,23 @@ import math
 from typing import Any
 
 
+def _unique_nonempty(ids: list[str]) -> list[str]:
+    """Return non-empty string IDs, preserving first occurrence order."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in ids:
+        doc_id = str(raw)
+        if not doc_id or doc_id in seen:
+            continue
+        seen.add(doc_id)
+        out.append(doc_id)
+    return out
+
+
 def recall_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int = 5) -> float:
     """Fraction of relevant docs found in the top-k retrieved."""
+    retrieved_ids = _unique_nonempty(retrieved_ids)
+    relevant_ids = _unique_nonempty(relevant_ids)
     if not relevant_ids:
         return 0.0
     top_k = set(retrieved_ids[:k])
@@ -16,6 +31,8 @@ def recall_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int = 5) -
 
 def ndcg_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int = 10) -> float:
     """Normalized Discounted Cumulative Gain at k."""
+    retrieved_ids = _unique_nonempty(retrieved_ids)
+    relevant_ids = _unique_nonempty(relevant_ids)
     if not relevant_ids:
         return 0.0
     relevant_set = set(relevant_ids)
@@ -30,6 +47,8 @@ def ndcg_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int = 10) ->
 
 def average_precision(retrieved_ids: list[str], relevant_ids: list[str]) -> float:
     """Mean Average Precision for a single query."""
+    retrieved_ids = _unique_nonempty(retrieved_ids)
+    relevant_ids = _unique_nonempty(relevant_ids)
     if not relevant_ids:
         return 0.0
     relevant_set = set(relevant_ids)
@@ -46,6 +65,8 @@ def mrr_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int = 10) -> 
     Rewards strategies that put *a* relevant document near the top of the ranking,
     even if total recall is low.  Complement to nDCG (which rewards full coverage).
     """
+    retrieved_ids = _unique_nonempty(retrieved_ids)
+    relevant_ids = _unique_nonempty(relevant_ids)
     if not relevant_ids:
         return 0.0
     relevant_set = set(relevant_ids)
@@ -59,6 +80,8 @@ def precision_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int = 5
     """Fraction of the top-k retrieved documents that are relevant.
     Unlike Recall@k, this penalises returning too many irrelevant docs.
     """
+    retrieved_ids = _unique_nonempty(retrieved_ids)
+    relevant_ids = _unique_nonempty(relevant_ids)
     if not relevant_ids or k == 0:
         return 0.0
     top_k = retrieved_ids[:k]

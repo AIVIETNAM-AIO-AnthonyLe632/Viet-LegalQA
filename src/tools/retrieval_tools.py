@@ -124,10 +124,12 @@ def graph_traverse_tool(
     """
     from src.retrieval.graph import graph_search
 
+    # edge_types omitted on purpose: graph_search() defaults to the canonical
+    # Vietnamese edge types (graph.py _EDGE_TYPES). Passing a translated/English
+    # set here would match zero edges and silently degrade to dense seed search.
     docs = graph_search(
         _get_store(), _get_graph(), query,
         k=k, initial_k=initial_k, max_hops=max_hops,
-        edge_types=set(config.retrieval.graph_edge_types),
     )
     return json.dumps([_doc_to_dict(d) for d in docs], ensure_ascii=False)
 
@@ -149,10 +151,12 @@ def ppr_search_tool(
     """
     from src.retrieval.ppr import ppr_search
 
+    # edge_types omitted on purpose: ppr_search() defaults to the canonical
+    # Vietnamese edge types (graph.py _EDGE_TYPES). Passing a translated/English
+    # set here would build an empty subgraph and silently fall back to dense.
     docs = ppr_search(
         _get_store(), _get_graph(), query,
         k=k, initial_k=initial_k, alpha=alpha,
-        edge_types=set(config.retrieval.graph_edge_types),
     )
     return json.dumps([_doc_to_dict(d) for d in docs], ensure_ascii=False)
 
@@ -170,8 +174,25 @@ def generate_answer_tool(query: str, docs_json: str) -> str:
     docs_list = json.loads(docs_json)
     context_parts = []
     for i, doc in enumerate(docs_list, 1):
-        doc_id = doc["metadata"].get("doc_id", "unknown")
-        context_parts.append(f"[{i}] (doc_id: {doc_id})\n{doc['page_content']}")
+        meta = doc.get("metadata", {})
+        # Rich source header — give the LLM each document's identity and temporal
+        # status (all already in metadata) so it can cite precisely and reason
+        # about validity, instead of seeing only an opaque doc_id.
+        title_bits = [str(meta[k]) for k in ("doc_type", "title") if meta.get(k)]
+        head = " — ".join(title_bits) if title_bits else (meta.get("doc_id") or "unknown")
+
+        attrs = []
+        if meta.get("doc_id"):         attrs.append(f"doc_id: {meta['doc_id']}")
+        if meta.get("authority"):      attrs.append(f"cơ quan: {meta['authority']}")
+        if meta.get("issue_date"):     attrs.append(f"ban hành: {meta['issue_date']}")
+        if meta.get("effective_date"): attrs.append(f"hiệu lực: {meta['effective_date']}")
+        if meta.get("status"):         attrs.append(f"tình trạng: {meta['status']}")
+        if meta.get("parent_dieu"):    attrs.append(str(meta["parent_dieu"]))
+
+        header = f"[{i}] {head}"
+        if attrs:
+            header += "\n    (" + " | ".join(attrs) + ")"
+        context_parts.append(f"{header}\n{doc['page_content']}")
     context = "\n\n".join(context_parts)
 
     llm = get_llm()
@@ -181,7 +202,10 @@ def generate_answer_tool(query: str, docs_json: str) -> str:
             "content": (
                 "Bạn là trợ lý pháp lý chuyên về văn bản pháp luật Việt Nam. "
                 "Hãy trả lời câu hỏi dựa trên các đoạn văn bản pháp luật được cung cấp. "
-                "Trích dẫn số hiệu văn bản khi có thể. "
+                "Mỗi tài liệu kèm thông tin: loại văn bản, tiêu đề, số hiệu (doc_id), "
+                "cơ quan ban hành, ngày ban hành/hiệu lực và tình trạng hiệu lực. "
+                "Hãy trích dẫn số hiệu hoặc tiêu đề văn bản khi nêu một quy định, và "
+                "lưu ý tình trạng hiệu lực (còn/hết hiệu lực) khi nó ảnh hưởng đến câu trả lời. "
                 "Nếu không tìm thấy thông tin trong tài liệu, hãy nói rõ."
             ),
         },

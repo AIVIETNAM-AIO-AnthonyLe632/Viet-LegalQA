@@ -294,6 +294,15 @@ def _format_cove_xai(result: dict) -> pd.DataFrame:
             columns=["Status", "Claim", "Ent", "Neu", "Con", "Verification Question"]
         )
 
+    # Canonical status comes from the backend (cove.Claim.status):
+    #   supported | contradicted | not_proven
+    # Fall back to deriving it locally for older responses without the field.
+    _STATUS_LABEL = {
+        "supported":    "✅ Supported",
+        "contradicted": "❌ Contradicted",
+        "not_proven":   "⚠️ No evidence",
+    }
+
     rows = []
     for c in claims:
         ent       = c.get("entailment",    0.0)
@@ -301,12 +310,13 @@ def _format_cove_xai(result: dict) -> pd.DataFrame:
         con       = c.get("contradiction", 0.0)
         supported = c.get("supported",     False)
 
-        if supported:
+        backend_status = c.get("status")
+        if backend_status in _STATUS_LABEL:
+            status = _STATUS_LABEL[backend_status]
+        elif supported:
             status = "✅ Supported"
         elif con > 0.50:
             status = "❌ Contradicted"
-        elif con > 0.25:
-            status = "⚠️ Weak contradiction"
         else:
             status = "⚠️ No evidence"
 
@@ -321,6 +331,56 @@ def _format_cove_xai(result: dict) -> pd.DataFrame:
             "Verification Question": (vq[:70] + "…") if len(vq) > 70 else vq,
         })
     return pd.DataFrame(rows)
+
+
+def _format_cove_summary(result: dict) -> str:
+    """Headline CoVe metrics: support rate, avg entailment, three-way counts.
+
+    Surfaces the distinction the old single `n_unverified` count hid:
+      ✅ supported   — entailed by retrieved docs
+      ⚠️ no evidence — docs are silent (not_proven)
+      ❌ contradicted — docs actively disprove the claim (legally critical)
+    """
+    claims = result.get("cove_claims", [])
+    if not claims:
+        return (
+            "<div style='color:#94a3b8;font-style:italic;padding:6px'>"
+            "No CoVe claims — run a query first.</div>"
+        )
+
+    n_total = len(claims)
+    sr  = result.get("cove_support_rate")
+    ae  = result.get("cove_avg_entailment")
+    n_c = result.get("cove_n_contradicted")
+    n_np = result.get("cove_n_not_proven")
+
+    # Backward-compat: derive from per-claim statuses if aggregates absent.
+    if n_c is None or n_np is None:
+        statuses = [c.get("status") for c in claims]
+        n_c  = sum(s == "contradicted" for s in statuses)
+        n_np = sum(s == "not_proven"   for s in statuses)
+    n_sup = n_total - n_c - n_np
+    if sr is None:
+        sr = n_sup / n_total if n_total else 0.0
+    if ae is None:
+        ae = sum(c.get("entailment", 0.0) for c in claims) / n_total
+
+    col = "#22c55e" if sr >= 0.6 else ("#f59e0b" if sr >= 0.4 else "#ef4444")
+    contra_note = (
+        f"&nbsp;·&nbsp;<span style='color:#ef4444'>❌ {n_c} contradicted</span>"
+        if n_c else ""
+    )
+    return f"""
+    <div style="padding:8px 12px;background:#1e293b;border:1px solid #334155;
+                border-radius:6px;font-family:system-ui,sans-serif;font-size:0.85em">
+      <span style="color:{col};font-weight:700">Support rate {sr:.0%}</span>
+      <span style="color:#94a3b8"> ({n_sup}/{n_total} claims)</span>
+      &nbsp;·&nbsp;<span style="color:#94a3b8">avg entailment {ae:.2f}</span>
+      &nbsp;·&nbsp;<span style="color:#22c55e">✅ {n_sup}</span>
+      &nbsp;<span style="color:#f59e0b">⚠️ {n_np} no-evidence</span>
+      {contra_note}
+    </div>
+    """
 
 
 def _format_docs_xai(result: dict) -> str:
@@ -427,22 +487,26 @@ def do_query(question: str, strategy: str, k: int):
     """
     if not question.strip():
         empty = "*Please enter a question.*"
+        run_first = "<div style='color:#94a3b8;padding:8px;font-style:italic'>Run a query first.</div>"
         return (
             "Please enter a question.",
             None, "", empty, empty,
-            "<div style='color:#94a3b8;padding:8px;font-style:italic'>Run a query first.</div>",
-            _EMPTY_COVE_DF,
-            "<div style='color:#94a3b8;padding:8px;font-style:italic'>Run a query first.</div>",
+            run_first,        # faith_xai
+            run_first,        # cove_summary
+            _EMPTY_COVE_DF,   # cove_xai
+            run_first,        # docs_xai
         )
 
     result = api_query(question, strategy, int(k))
 
     if "error" in result:
         err = f"❌ Error: {result['error']}"
+        err_html = f"<div style='color:#ef4444;padding:8px'>{result['error']}</div>"
         return (
             err, None, err, "", "",
-            f"<div style='color:#ef4444;padding:8px'>{result['error']}</div>",
-            _EMPTY_COVE_DF,
+            err_html,         # faith_xai
+            err_html,         # cove_summary
+            _EMPTY_COVE_DF,   # cove_xai
             "<div style='color:#94a3b8;padding:8px;font-style:italic'>No docs — query failed.</div>",
         )
 
@@ -466,11 +530,13 @@ def do_query(question: str, strategy: str, k: int):
     )
 
     # XAI outputs
-    faith_html = _format_faithfulness_xai(result)
-    cove_df    = _format_cove_xai(result)
-    docs_html  = _format_docs_xai(result)
+    faith_html    = _format_faithfulness_xai(result)
+    cove_summary  = _format_cove_summary(result)
+    cove_df       = _format_cove_xai(result)
+    docs_html     = _format_docs_xai(result)
 
-    return answer, sources_df, info, trace_md, analysis_md, faith_html, cove_df, docs_html
+    return (answer, sources_df, info, trace_md, analysis_md,
+            faith_html, cove_summary, cove_df, docs_html)
 
 
 # ---------------------------------------------------------------------------
@@ -834,6 +900,7 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
                     "- ⚠️ **No evidence** — high neutral score (claim not found in docs)  \n"
                     "- ❌ **Contradicted** — high contradiction score (claim conflicts with docs)"
                 )
+                cove_summary = gr.HTML(value=_XAI_PLACEHOLDER)
                 with gr.Row():
                     with gr.Column(scale=3):
                         gr.Markdown("##### Claims verified by CoVe")
@@ -876,7 +943,7 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
         _QUERY_OUTPUTS = [
             answer_box, sources_table, info_lbl,
             trace_box, analysis_box,
-            faith_xai, cove_xai, docs_xai,
+            faith_xai, cove_summary, cove_xai, docs_xai,
         ]
 
         strategy_in.change(

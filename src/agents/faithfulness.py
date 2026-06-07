@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 # ---------------------------------------------------------------------------
 
 _DEFAULT_MODEL      = "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7"
-_SENTENCE_THRESHOLD = 0.30   # NLI entailment prob for one sentence to "pass"
+_SENTENCE_THRESHOLD = 0.40   # NLI entailment prob for one sentence to "pass"
                               # (was 0.50 — the primary over-rejection cause;
                               # mDeBERTa on Vietnamese legal reasoning sentences
                               # typically scores 0.35–0.55 for correct claims)
@@ -234,6 +234,40 @@ def _best_premise(sentence: str, docs: list[dict]) -> str:
     return " ".join(parts)[:_MAX_PREMISE_CHARS]
 
 
+def _evidence_premise(sentence: str, docs: list[dict], k: int = 3) -> str:
+    """
+    Build a premise focused on the evidence most relevant to THIS sentence.
+
+    Phase-2 faithfulness rewrite. The previous design checked every sentence
+    against one global concat-all-docs premise, which diluted per-sentence
+    evidence: a sentence grounded in doc #4 was drowned out by 4 unrelated
+    chunks, depressing its entailment score. We now select the top-k chunks by
+    keyword overlap with the sentence and build a focused premise from those.
+
+    Robustness guard (why this is safe despite Vietnamese whitespace
+    tokenisation being imperfect): if a sentence shares NO tokens with any
+    chunk, keyword selection is meaningless, so we fall back to the global
+    concat-all premise rather than feeding the NLI model an arbitrary chunk —
+    the exact failure mode that motivated concat-all in the first place.
+    """
+    if not docs:
+        return ""
+    query_words = set(sentence.lower().split())
+    if not query_words:
+        return _best_premise(sentence, docs)
+    scored = sorted(
+        docs,
+        key=lambda d: len(query_words & set(d["page_content"].lower().split())),
+        reverse=True,
+    )
+    best_overlap = len(query_words & set(scored[0]["page_content"].lower().split()))
+    if best_overlap == 0:
+        return _best_premise(sentence, docs)   # no lexical signal → global premise
+    top    = scored[:k]
+    budget = max(300, _MAX_PREMISE_CHARS // max(len(top), 1))
+    return " ".join(d["page_content"][:budget] for d in top)[:_MAX_PREMISE_CHARS]
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -277,8 +311,11 @@ def check_faithfulness(
     try:
         model = _get_model(model_name)
         ent_idx, neu_idx, con_idx = _get_label_indices(model)
-        premise    = _best_premise("", docs)              # concat-all-docs premise
-        pairs      = [(premise, s) for s in sentences]
+        # Per-sentence focused premise (Phase-2): each sentence is checked
+        # against the chunks most relevant to it, not one global concat-all
+        # premise. Falls back to the global premise for sentences with no
+        # lexical overlap (see _evidence_premise).
+        pairs      = [(_evidence_premise(s, docs), s) for s in sentences]
         raw_scores = model.predict(pairs, apply_softmax=True)  # shape (N, 3)
 
         ent_scores = [float(row[ent_idx]) for row in raw_scores]

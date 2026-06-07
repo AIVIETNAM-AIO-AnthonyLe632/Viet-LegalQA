@@ -49,10 +49,9 @@ retrieval:
   rrf_k: 60     # RRF constant
   reranker_model: "BAAI/bge-reranker-v2-m3"
   graph_max_hops: 2
-  graph_edge_types:
-    - "amended_by"
-    - "references"
-    - "replaces"
+  # Graph/PPR edge types are not configured here: graph_search()/ppr_search()
+  # use the canonical Vietnamese edge types defined in src/retrieval/graph.py
+  # (_EDGE_TYPES), which is the single source of truth matching the citation graph.
 
 generation:
   provider: "openai"

@@ -21,6 +21,8 @@ async def run_benchmark(request: BenchmarkRequest) -> BenchmarkResponse:
             use_ragas           = request.use_ragas,
             per_type_breakdown  = request.per_type_breakdown,
             check_faithfulness  = request.check_faithfulness,
+            labeled_only        = request.labeled_only,
+            subset              = request.subset,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Benchmark error: {e}")
@@ -37,13 +39,14 @@ async def run_benchmark(request: BenchmarkRequest) -> BenchmarkResponse:
         results[strat]          = data
         per_type_results[strat] = per_type
 
-    from datetime import datetime
-    from pathlib import Path
-    ts       = datetime.now().strftime("%Y%m%d_%H%M%S")
-    csv_path = str(Path("results") / f"benchmark_{ts}.csv")
+    # Use the real path/selection that run_benchmark recorded, instead of
+    # fabricating a timestamp that won't match the file actually written.
+    csv_path  = getattr(_run, "last_csv_path", "")
+    selection = getattr(_run, "last_selection", {})
 
     return BenchmarkResponse(
         results          = results,
         csv_path         = csv_path,
+        selection        = selection,
         per_type_results = per_type_results,
     )

@@ -52,6 +52,22 @@ class Claim:
     contradiction:  float = 0.0     # probability premise contradicts claim
     neutral:        float = 0.0     # probability no strong relationship
 
+    @property
+    def status(self) -> str:
+        """Three-way verdict: 'supported' | 'contradicted' | 'not_proven'.
+
+        Collapsing these into a single `supported` bool hides the legally
+        critical difference between "the documents disprove this"
+        (contradicted) and "the documents are silent on this" (not_proven).
+        The ordering mirrors _revise()'s labelling so the metric and the
+        rewritten-answer flags can never disagree.
+        """
+        if self.supported:
+            return "supported"
+        if self.contradiction > _CONTRADICTION_THRESHOLD:
+            return "contradicted"
+        return "not_proven"
+
 
 @dataclass
 class CoVeResult:
@@ -60,6 +76,14 @@ class CoVeResult:
     claims:           list[Claim] = field(default_factory=list)
     n_unverified:     int         = 0
     revision_made:    bool        = False
+
+    # ── Three-way aggregates (legal QA: contradicted ≠ merely unproven) ──────
+    n_supported:      int   = 0
+    n_contradicted:   int   = 0
+    n_not_proven:     int   = 0
+    support_rate:     float = 0.0   # n_supported / n_claims  (0 if no claims)
+    avg_entailment:   float = 0.0   # mean entailment probability across claims
+    should_abstain:   bool  = False # claim-level abstention recommendation
 
 
 # ---------------------------------------------------------------------------
@@ -89,6 +113,40 @@ _REVISE_SYSTEM = (
 _MAX_CLAIMS        = 5     # max claims to extract and check
 _MAX_EVIDENCE_CHARS = 800  # truncate evidence sent to revise LLM call
 _MIN_ANSWER_LEN    = 80    # skip CoVe for very short answers
+
+# A failed claim (entailment < threshold) is "contradicted" when the model is
+# actively confident the docs disprove it; otherwise it's merely "not proven".
+# Kept in sync with _revise()'s ❌ MÂU THUẪN cutoff so the headline metric and
+# the answer-rewrite flags always agree.
+_CONTRADICTION_THRESHOLD = 0.50
+
+# Claim-level abstention policy. For legal QA a false-positive answer is far
+# worse than a refusal, so we abstain when EITHER condition holds:
+#   • any claim directly contradicts the retrieved documents, or
+#   • the fraction of supported claims falls below _MIN_SUPPORT_RATE.
+_MIN_SUPPORT_RATE = 0.40
+
+
+def _aggregate_claims(claims: list[Claim]) -> dict:
+    """Compute three-way counts, support rate, mean entailment, and the
+    claim-level abstention recommendation from a verified claim list."""
+    total = len(claims)
+    if total == 0:
+        return dict(
+            n_supported=0, n_contradicted=0, n_not_proven=0,
+            support_rate=0.0, avg_entailment=0.0, should_abstain=False,
+        )
+    n_sup = sum(c.status == "supported"    for c in claims)
+    n_con = sum(c.status == "contradicted" for c in claims)
+    n_np  = sum(c.status == "not_proven"   for c in claims)
+    support_rate = round(n_sup / total, 3)
+    avg_ent      = round(sum(c.entailment for c in claims) / total, 3)
+    should_abstain = (n_con > 0) or (support_rate < _MIN_SUPPORT_RATE)
+    return dict(
+        n_supported=n_sup, n_contradicted=n_con, n_not_proven=n_np,
+        support_rate=support_rate, avg_entailment=avg_ent,
+        should_abstain=should_abstain,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +233,12 @@ def _verify_claim(claim: Claim, docs: list[dict]) -> Claim:
 
     except Exception as exc:
         print(f"[cove] verify_claim failed for '{claim.text[:40]}…': {exc}")
-        claim.supported = True  # fail open: don't flag if we can't check
+        # Fail CLOSED: an unverifiable claim must never count as supported. For
+        # legal QA a false "verified" is far worse than an unnecessary flag.
+        # With entailment/contradiction left at 0.0, status() resolves to
+        # "not_proven", which lowers support_rate and feeds should_abstain —
+        # the same safe path as a genuine no-evidence claim.
+        claim.supported = False
 
     return claim
 
@@ -269,6 +332,7 @@ def chain_of_verification(
     claims = [_verify_claim(c, docs) for c in claims]
 
     n_unverified = sum(1 for c in claims if not c.supported)
+    agg          = _aggregate_claims(claims)
 
     # Step 3 — revise only if something failed verification
     if n_unverified == 0:
@@ -278,6 +342,7 @@ def chain_of_verification(
             claims          = claims,
             n_unverified    = 0,
             revision_made   = False,
+            **agg,
         )
 
     verified = _revise(answer, question, claims, docs)
@@ -289,4 +354,5 @@ def chain_of_verification(
         claims          = claims,
         n_unverified    = n_unverified,
         revision_made   = revision_made,
+        **agg,
     )

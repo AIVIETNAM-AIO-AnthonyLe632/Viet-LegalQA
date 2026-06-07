@@ -23,6 +23,34 @@ _EDGE_TYPES = {
     "Văn bản liên quan khác",
 }
 
+# Per-relationship importance — used to RANK neighbours before capping the BFS
+# frontier, so the cap deterministically keeps the strongest legal links
+# (amendments/supplements) rather than an arbitrary subset of a Python set.
+# (Mirrors the weights in ppr.py; kept here too to avoid a circular import.)
+_EDGE_WEIGHTS: dict[str, float] = {
+   "Văn bản sửa đổi": 3.0,
+    "Văn bản được sửa đổi": 3.0,
+    "Văn bản bổ sung": 2.8,
+    "Văn bản được bổ sung": 2.8,
+
+    "Văn bản hết hiệu lực": 3.0,
+    "Văn bản quy định hết hiệu lực": 3.0,
+    "Văn bản bị hết hiệu lực 1 phần": 2.5,
+    "Văn bản quy định hết hiệu lực 1 phần": 2.5,
+    "Văn bản đình chỉ": 2.5,
+    "Văn bản bị đình chỉ": 2.5,
+    "Văn bản đình chỉ 1 phần": 2.2,
+    "Văn bản bị đình chỉ 1 phần": 2.2,
+
+    "Văn bản HD, QĐ chi tiết": 2.0,
+    "Văn bản được HD, QĐ chi tiết": 2.0,
+
+    "Văn bản dẫn chiếu": 1.5,
+    "Văn bản căn cứ": 0.8,
+    "Văn bản liên quan khác": 0.3,
+}
+_DEFAULT_EDGE_WEIGHT = 1.0
+
 # Performance guard-rails
 # ─────────────────────────────────────────────────────────────────────────────
 # Without caps the BFS expands exponentially: 3 seeds → ~20 hop-1 nodes →
@@ -96,8 +124,10 @@ def graph_search(
     frontier                  = set(seed_ids)
 
     for hop in range(max_hops):
-        next_frontier:   set[str] = set()
-        edge_types_seen: set[str] = set()
+        # neighbour → strongest edge weight seen on the way to it. Using a dict
+        # (not a set) lets us rank neighbours deterministically before capping.
+        next_weight:     dict[str, float] = {}
+        edge_types_seen: set[str]         = set()
 
         for node in frontier:
             if node not in graph:
@@ -105,20 +135,30 @@ def graph_search(
             for _, neighbor, data in graph.out_edges(node, data=True):
                 rel = data.get("rel_type", "")
                 if rel in allowed and neighbor not in reachable:
-                    next_frontier.add(neighbor)
+                    w = _EDGE_WEIGHTS.get(rel, _DEFAULT_EDGE_WEIGHT)
+                    if w > next_weight.get(neighbor, 0.0):
+                        next_weight[neighbor] = w
                     edge_types_seen.add(rel)
             for neighbor, _, data in graph.in_edges(node, data=True):
                 rel = data.get("rel_type", "")
                 if rel in allowed and neighbor not in reachable:
-                    next_frontier.add(neighbor)
+                    w = _EDGE_WEIGHTS.get(rel, _DEFAULT_EDGE_WEIGHT)
+                    if w > next_weight.get(neighbor, 0.0):
+                        next_weight[neighbor] = w
                     edge_types_seen.add(rel)
 
-        # ── Cap frontier to prevent exponential expansion ──────────────────
-        raw_frontier_size = len(next_frontier)
+        # ── Deterministic cap: rank by edge weight desc, then doc_id asc ───
+        # Previously this sliced a Python set, so WHICH neighbours survived the
+        # cap varied run-to-run (set iteration order) — making graph/agentic
+        # benchmark results non-reproducible. Now the ordering is fully
+        # deterministic and keeps the strongest-linked neighbours first.
+        raw_frontier_size = len(next_weight)
+        ordered = sorted(next_weight.items(), key=lambda kv: (-kv[1], str(kv[0])))
         if raw_frontier_size > _MAX_FRONTIER_PER_HOP:
-            next_frontier = set(list(next_frontier)[:_MAX_FRONTIER_PER_HOP])
+            ordered = ordered[:_MAX_FRONTIER_PER_HOP]
+        next_frontier = [n for n, _ in ordered]   # deterministic list
 
-        reachable     |= next_frontier
+        reachable     |= set(next_frontier)
         extra_ordered += [n for n in next_frontier if n not in seed_ids]
         frontier       = next_frontier
 

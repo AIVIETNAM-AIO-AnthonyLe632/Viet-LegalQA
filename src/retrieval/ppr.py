@@ -35,7 +35,10 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 
 from src.retrieval.dense import dense_search
-from src.retrieval.graph import _EDGE_TYPES   # reuse the canonical edge-type set
+# Single source of truth for edge types AND weights lives in graph.py — both the
+# weighted PageRank here and the weight-ranked BFS cap in graph.py share them, so
+# they can never drift apart. nx.pagerank reads the per-edge "weight" attribute.
+from src.retrieval.graph import _EDGE_TYPES, _EDGE_WEIGHTS, _DEFAULT_EDGE_WEIGHT
 
 
 # ---------------------------------------------------------------------------
@@ -47,17 +50,23 @@ _subgraph_cache: dict[frozenset, nx.Graph] = {}
 
 def _get_filtered_undirected(graph: nx.DiGraph, allowed: frozenset) -> nx.Graph:
     """
-    Return an undirected subgraph containing only edges whose rel_type is in
-    `allowed`.  Cached: building the subgraph is O(E) but only done once.
+    Return an undirected, edge-weighted subgraph containing only edges whose
+    rel_type is in `allowed`.  Cached: building the subgraph is O(E) but only
+    done once per edge-type set.  When two documents are connected by multiple
+    relationship types we keep the strongest (max) weight.
     """
     if allowed not in _subgraph_cache:
-        edges = [
-            (u, v)
-            for u, v, d in graph.edges(data=True)
-            if d.get("rel_type") in allowed
-        ]
         G = nx.Graph()
-        G.add_edges_from(edges)
+        for u, v, d in graph.edges(data=True):
+            rel = d.get("rel_type")
+            if rel not in allowed:
+                continue
+            w = _EDGE_WEIGHTS.get(rel, _DEFAULT_EDGE_WEIGHT)
+            if G.has_edge(u, v):
+                if w > G[u][v].get("weight", _DEFAULT_EDGE_WEIGHT):
+                    G[u][v]["weight"] = w
+            else:
+                G.add_edge(u, v, weight=w)
         # Add all nodes from original graph so isolated nodes still appear
         G.add_nodes_from(graph.nodes())
         _subgraph_cache[allowed] = G
@@ -152,6 +161,7 @@ def ppr_search(
             subG,
             alpha      = alpha,
             personalization = pers,
+            weight     = "weight",
             max_iter   = 100,
             tol        = 1e-6,
         )
@@ -161,36 +171,42 @@ def ppr_search(
             subG,
             alpha      = alpha,
             personalization = pers,
+            weight     = "weight",
             max_iter   = 300,
             tol        = 1e-4,
         )
 
     ppr_ms = round((time.perf_counter() - t_ppr) * 1000, 1)
 
-    # ── Step 5: rank and fetch ──────────────────────────────────────────────
-    seed_set = set(seed_ids)
+    # ── Step 5: rank by PPR score, fetch chunks, and PRESERVE PPR ORDER ──────
+    # The previous implementation prepended all dense seeds and then re-ranked
+    # the graph-discovered docs by *dense* similarity — so the PPR scores only
+    # ever *selected* candidates and never *ordered* them, and seeds crowded out
+    # higher-scoring graph nodes before the [:k] slice. Now the final ordering is
+    # the PPR ranking itself: a strongly-linked graph node can outrank a weakly
+    # connected seed, which is the entire point of running PageRank.
     ranked   = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+    ppr_rank = {doc_id: i for i, (doc_id, _) in enumerate(ranked)}
+    seed_set = set(seed_ids)
 
-    # Prefer nodes NOT in the initial seed set (they're the graph-discovered ones)
-    new_nodes   = [n for n, _ in ranked if n not in seed_set][:k]
-    # Also consider top-scoring seeds in case they rank highly
-    all_top     = [n for n, _ in ranked][:k * 3]
+    # Top doc_ids by PPR score (seeds and discovered alike). Seeds already have
+    # chunks fetched; only fetch the rest.
+    top_ids    = [n for n, _ in ranked[:max(k * 3, k)] if n]
+    need_fetch = [n for n in top_ids if n not in seed_set]
 
-    extra_ids   = [n for n in new_nodes if n]
-    result_docs = list(seed_docs)
-
-    if extra_ids:
-        extra = dense_search(
+    pool: list[Document] = list(seed_docs)
+    if need_fetch:
+        fetched = dense_search(
             store, query,
-            k               = k * 2,
-            metadata_filter = {"doc_id": {"$in": extra_ids}},
+            k               = max(k * 3, len(need_fetch)),
+            metadata_filter = {"doc_id": {"$in": need_fetch}},
         )
-        result_docs.extend(extra)
+        pool.extend(fetched)
 
-    # Deduplicate, preserve PPR-score order implicitly (seeds first, then by order)
-    seen:   set[str]       = set()
+    # Deduplicate by doc_id + chunk (keep first occurrence).
+    seen:   set[str]        = set()
     deduped: list[Document] = []
-    for doc in result_docs:
+    for doc in pool:
         key = (
             f"{doc.metadata.get('doc_id', '')}"
             f"_{doc.metadata.get('chunk_index', 0)}"
@@ -199,17 +215,29 @@ def ppr_search(
             seen.add(key)
             deduped.append(doc)
 
+    # Reorder by the doc_id's PPR rank. Stable sort keeps multiple chunks of the
+    # same document in their fetched (dense-relevance) order. doc_ids with no PPR
+    # score sink to the end without being dropped.
+    _unranked = len(ppr_rank) + 1
+    deduped.sort(key=lambda d: ppr_rank.get(d.metadata.get("doc_id", ""), _unranked))
+
+    # Expose the PPR score on each returned doc (mirrors reranker's rerank_score)
+    # so downstream retrieval-confidence / routing can use the graph signal
+    # instead of discarding it. doc_ids with no PPR score get 0.0.
+    for doc in deduped:
+        doc.metadata["ppr_score"] = float(scores.get(doc.metadata.get("doc_id", ""), 0.0))
+
     result = deduped[:k]
 
     if trace is not None:
-        top3_scores = ", ".join(
-            f"{n}={s:.4f}" for n, s in ranked[:3]
-        )
+        top3_scores = ", ".join(f"{n}={s:.4f}" for n, s in ranked[:3])
+        n_graph     = sum(1 for d in result
+                          if d.metadata.get("doc_id", "") not in seed_set)
         trace.append({
             "icon": "📡", "label": "Personalized PageRank",
             "detail": (
                 f"α={alpha} | top scores: [{top3_scores}] | "
-                f"{len(new_nodes)} new nodes discovered → {len(result)} docs"
+                f"{n_graph}/{len(result)} graph-ranked docs (PPR-ordered)"
             ),
             "latency_ms": ppr_ms,
         })

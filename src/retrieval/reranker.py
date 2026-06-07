@@ -21,11 +21,23 @@ def rerank(
     k: int = 5,
     model_name: str = _DEFAULT_MODEL,
 ) -> list[Document]:
-    """Re-score docs with a CrossEncoder and return top-k."""
+    """Re-score docs with a CrossEncoder and return top-k.
+
+    The CrossEncoder relevance score for each returned doc is attached as
+    `metadata["rerank_score"]` (a float; higher = more relevant). Previously
+    these scores were computed and then discarded — exposing them lets
+    downstream stages reuse the strongest relevance signal we have for
+    retrieval-confidence scoring, confidence-based abstention, routing, and
+    CoVe evidence selection, instead of recomputing or guessing.
+    """
     if not docs:
         return []
     model = _get_model(model_name)
     pairs = [(query, doc.page_content) for doc in docs]
     scores = model.predict(pairs)
-    ranked = sorted(zip(scores, docs), key=lambda x: x[0], reverse=True)
-    return [doc for _, doc in ranked[:k]]
+    ranked = sorted(zip(scores, docs), key=lambda x: float(x[0]), reverse=True)
+    out: list[Document] = []
+    for score, doc in ranked[:k]:
+        doc.metadata["rerank_score"] = float(score)
+        out.append(doc)
+    return out

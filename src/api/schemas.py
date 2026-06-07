@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 Strategy = Literal["naive", "hybrid", "reranker", "graph", "ppr", "agentic"]
+BenchmarkSubset = Literal["topic", "citation", "multi_hop"]
 
 
 class QueryRequest(BaseModel):
@@ -56,6 +57,7 @@ class CoVeClaimDetail(BaseModel):
     text:           str     # verbatim claim extracted from the answer
     verification_q: str     # question used to retrieve evidence for this claim
     supported:      bool    # True if entailment >= threshold
+    status:         str = "not_proven"  # 'supported' | 'contradicted' | 'not_proven'
     entailment:     float
     neutral:        float
     contradiction:  float
@@ -73,6 +75,12 @@ class QueryResponse(BaseModel):
     abstained: bool = False                   # True if answer was replaced by refusal
     cove_n_unverified: int | None = None      # claims CoVe could not verify (None = skipped)
     cove_revision_made: bool = False          # True if CoVe rewrote the answer
+
+    # ── CoVe three-way aggregates (contradicted ≠ merely unproven) ──────────
+    cove_n_contradicted: int | None = None    # claims the docs actively disprove
+    cove_n_not_proven:   int | None = None    # claims with no supporting evidence
+    cove_support_rate:   float | None = None  # supported / total claims
+    cove_avg_entailment: float | None = None  # mean entailment across claims
 
     # ── XAI fields ──────────────────────────────────────────────────────────
     nli_detail:        list[NLISentenceDetail] = []   # per-sentence NLI scores
@@ -101,11 +109,20 @@ class BenchmarkRequest(BaseModel):
         False,
         description="Run custom NLI faithfulness gate (mDeBERTa) on generated answers — requires LLM calls",
     )
+    labeled_only: bool = Field(
+        True,
+        description="Only evaluate rows with expected_doc_ids; keeps IR metrics meaningful.",
+    )
+    subset: BenchmarkSubset | None = Field(
+        None,
+        description="Restrict evaluation to one gold-set subset.",
+    )
 
 
 class BenchmarkResponse(BaseModel):
     results: dict[str, dict[str, Any]]
     csv_path: str
+    selection: dict[str, Any] = {}
     # strategy → query_type → {metric: value} (empty unless per_type_breakdown=True)
     per_type_results: dict[str, dict[str, dict[str, float]]] = {}
 

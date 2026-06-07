@@ -35,6 +35,19 @@ def main():
         action="store_true",
         help="Generate LLM answers and run the custom NLI faithfulness gate (mDeBERTa)",
     )
+    parser.add_argument(
+        "--labeled-only",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Only evaluate gold rows with expected_doc_ids (skip needs_review rows). "
+             "On by default; pass --no-labeled-only to include unlabeled rows.",
+    )
+    parser.add_argument(
+        "--subset",
+        choices=["topic", "citation", "multi_hop"],
+        default=None,
+        help="Restrict to one gold-set subset",
+    )
     args = parser.parse_args()
 
     from src.evaluation.benchmark import run_benchmark, STRATEGIES
@@ -50,6 +63,8 @@ def main():
         use_ragas=args.ragas,
         per_type_breakdown=args.per_type,
         check_faithfulness=args.check_faithfulness,
+        labeled_only=args.labeled_only,
+        subset=args.subset,
     )
 
 
