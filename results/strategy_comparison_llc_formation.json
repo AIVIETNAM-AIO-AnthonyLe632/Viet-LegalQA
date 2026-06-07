@@ -1,0 +1,1561 @@
+{
+  "question": "Thủ tục thành lập công ty trách nhiệm hữu hạn gồm những bước nào?",
+  "k": 5,
+  "strategies": {
+    "naive": {
+      "answer": "Thủ tục thành lập công ty trách nhiệm hữu hạn (TNHH) theo các quy định hiện hành có thể được tóm tắt như sau:\n\n1. **Chuẩn bị hồ sơ**: Hồ sơ thành lập công ty TNHH bao gồm:\n   - Đơn xin thành lập công ty.\n   - Phương án kinh doanh ban đầu.\n   - Dự thảo điều lệ công ty.\n   - Tờ khai lý lịch của từng thành viên (cá nhân tham gia thành lập công ty).\n   - Giấy chứng thực trụ sở của công ty (giấy chứng nhận sở hữu nhà hoặc hợp đồng thuê nhà có xác nhận của công chứng).\n   - Các giấy tờ khác tùy thuộc vào loại hình sáng lập viên (doanh nghiệp nhà nước, tổ chức, hợp tác xã, v.v.) [Cần xác nhận].\n\n2. **Nộp hồ sơ**: Hồ sơ được nộp tại Sở Kế hoạch và Đầu tư hoặc cơ quan có thẩm quyền tương ứng.\n\n3. **Xem xét hồ sơ**: Sở Kế hoạch và Đầu tư sẽ xem xét hồ sơ trong thời gian quy định [Cần xác nhận].\n\n4. **Cấp Giấy chứng nhận đăng ký kinh doanh**: Nếu hồ sơ hợp lệ, Sở Kế hoạch và Đầu tư sẽ cấp Giấy chứng nhận đăng ký kinh doanh cho công ty [Cần xác nhận].\n\n5. **Thực hiện các thủ tục sau cấp Giấy chứng nhận**: Nếu công ty thuộc ngành nghề kinh doanh có điều kiện, cần thực hiện các thủ tục chứng nhận đủ điều kiện kinh doanh tại các sở, ngành liên quan trong thời gian quy định.\n\n6. **Hoàn tất các thủ tục pháp lý**: Sau khi có Giấy chứng nhận đăng ký kinh doanh, công ty có thể tiến hành hoạt động sản xuất, kinh doanh.\n\nCác bước trên được quy định tại Thông tư Liên tịch số 05/1998/TTLT-KHĐT-TP và các văn bản pháp luật liên quan khác.",
+      "abstained": false,
+      "faithfulness_score": 0.357,
+      "avg_contradiction": 0.257,
+      "avg_neutral": 0.42,
+      "cove_n_unverified": 3,
+      "cove_revision_made": true,
+      "latency_ms": 5765.083650999713,
+      "nli_detail": [
+        {
+          "sentence": "Thủ tục thành lập công ty trách nhiệm hữu hạn (TNHH) theo các quy định hiện hành có thể được tóm tắt như sau:",
+          "entailment": 0.871,
+          "neutral": 0.074,
+          "contradiction": 0.055,
+          "passed": true
+        },
+        {
+          "sentence": "**Chuẩn bị hồ sơ**: Hồ sơ thành lập công ty TNHH bao gồm:",
+          "entailment": 0.52,
+          "neutral": 0.143,
+          "contradiction": 0.337,
+          "passed": true
+        },
+        {
+          "sentence": "- Đơn xin thành lập công ty.",
+          "entailment": 0.167,
+          "neutral": 0.01,
+          "contradiction": 0.822,
+          "passed": false
+        },
+        {
+          "sentence": "- Phương án kinh doanh ban đầu.",
+          "entailment": 0.102,
+          "neutral": 0.012,
+          "contradiction": 0.885,
+          "passed": false
+        },
+        {
+          "sentence": "- Dự thảo điều lệ công ty.",
+          "entailment": 0.138,
+          "neutral": 0.056,
+          "contradiction": 0.806,
+          "passed": false
+        },
+        {
+          "sentence": "- Tờ khai lý lịch của từng thành viên (cá nhân tham gia thành lập công ty).",
+          "entailment": 0.178,
+          "neutral": 0.653,
+          "contradiction": 0.169,
+          "passed": false
+        },
+        {
+          "sentence": "- Giấy chứng thực trụ sở của công ty (giấy chứng nhận sở hữu nhà hoặc hợp đồng thuê nhà có xác nhận của công chứng).",
+          "entailment": 0.621,
+          "neutral": 0.298,
+          "contradiction": 0.082,
+          "passed": true
+        },
+        {
+          "sentence": "- Các giấy tờ khác tùy thuộc vào loại hình sáng lập viên (doanh nghiệp nhà nước, tổ chức, hợp tác xã, v.v.) [2].",
+          "entailment": 0.173,
+          "neutral": 0.791,
+          "contradiction": 0.036,
+          "passed": false
+        },
+        {
+          "sentence": "**Nộp hồ sơ**: Hồ sơ được nộp tại Sở Kế hoạch và Đầu tư hoặc cơ quan có thẩm quyền tương ứng.",
+          "entailment": 0.872,
+          "neutral": 0.059,
+          "contradiction": 0.069,
+          "passed": true
+        },
+        {
+          "sentence": "**Xem xét hồ sơ**: Sở Kế hoạch và Đầu tư sẽ xem xét hồ sơ trong thời gian quy định (thường không quá 12 ngày) và có thể yêu cầu bổ sung thông tin nếu cần thiết.",
+          "entailment": 0.008,
+          "neutral": 0.989,
+          "contradiction": 0.003,
+          "passed": false
+        },
+        {
+          "sentence": "**Cấp Giấy chứng nhận đăng ký kinh doanh**: Nếu hồ sơ hợp lệ, Sở Kế hoạch và Đầu tư sẽ cấp Giấy chứng nhận đăng ký kinh doanh cho công ty.",
+          "entailment": 0.339,
+          "neutral": 0.618,
+          "contradiction": 0.043,
+          "passed": true
+        },
+        {
+          "sentence": "**Thực hiện các thủ tục sau cấp Giấy chứng nhận**: Nếu công ty thuộc ngành nghề kinh doanh có điều kiện, cần thực hiện các thủ tục chứng nhận đủ điều kiện kinh doanh tại các sở, ngành liên quan trong thời gian quy định [3].",
+          "entailment": 0.19,
+          "neutral": 0.799,
+          "contradiction": 0.011,
+          "passed": false
+        },
+        {
+          "sentence": "**Hoàn tất các thủ tục pháp lý**: Sau khi có Giấy chứng nhận đăng ký kinh doanh, công ty có thể tiến hành hoạt động sản xuất, kinh doanh.",
+          "entailment": 0.094,
+          "neutral": 0.899,
+          "contradiction": 0.007,
+          "passed": false
+        },
+        {
+          "sentence": "Các bước trên được quy định tại Thông tư Liên tịch số 05/1998/TTLT-KHĐT-TP và các văn bản pháp luật liên quan khác.",
+          "entailment": 0.246,
+          "neutral": 0.479,
+          "contradiction": 0.275,
+          "passed": false
+        }
+      ],
+      "cove_claims": [
+        {
+          "text": "Hồ sơ thành lập công ty TNHH bao gồm đơn xin thành lập công ty, phương án kinh doanh ban đầu, dự thảo điều lệ công ty, tờ khai lý lịch của từng thành viên, giấy chứng thực trụ sở của công ty và các giấy tờ khác tùy thuộc vào loại hình sáng lập viên.",
+          "verification_q": "Hồ sơ thành lập công ty TNHH bao gồm những tài liệu nào?",
+          "supported": false,
+          "entailment": 0.2,
+          "neutral": 0.766,
+          "contradiction": 0.034
+        },
+        {
+          "text": "Hồ sơ được nộp tại Sở Kế hoạch và Đầu tư hoặc cơ quan có thẩm quyền tương ứng.",
+          "verification_q": "Hồ sơ thành lập công ty TNHH được nộp ở đâu?",
+          "supported": true,
+          "entailment": 0.89,
+          "neutral": 0.091,
+          "contradiction": 0.019
+        },
+        {
+          "text": "Sở Kế hoạch và Đầu tư sẽ xem xét hồ sơ trong thời gian quy định, thường không quá 12 ngày.",
+          "verification_q": "Thời gian xem xét hồ sơ thành lập công ty TNHH là bao lâu?",
+          "supported": false,
+          "entailment": 0.034,
+          "neutral": 0.96,
+          "contradiction": 0.006
+        },
+        {
+          "text": "Nếu hồ sơ hợp lệ, Sở Kế hoạch và Đầu tư sẽ cấp Giấy chứng nhận đăng ký kinh doanh cho công ty.",
+          "verification_q": "Khi nào Sở Kế hoạch và Đầu tư cấp Giấy chứng nhận đăng ký kinh doanh?",
+          "supported": false,
+          "entailment": 0.106,
+          "neutral": 0.891,
+          "contradiction": 0.003
+        },
+        {
+          "text": "Nếu công ty thuộc ngành nghề kinh doanh có điều kiện, cần thực hiện các thủ tục chứng nhận đủ điều kiện kinh doanh tại các sở, ngành liên quan trong thời gian quy định.",
+          "verification_q": "Công ty thuộc ngành nghề kinh doanh có điều kiện cần thực hiện thủ tục gì sau khi có Giấy chứng nhận đăng ký kinh doanh?",
+          "supported": true,
+          "entailment": 0.4,
+          "neutral": 0.592,
+          "contradiction": 0.009
+        }
+      ],
+      "sources": [
+        {
+          "doc_id": "97396",
+          "title": "Về thủ tục thành lập các xí nghiệp, công ty tư nhân sản xuất công nghiệp, dịch vụ công nghiệp, xây dựng, vận tải, nông lâm ngư nghiệp và kinh doanh thương mại, dịch vụ.",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "26/10/1989",
+          "chunk_index": 3,
+          "excerpt": "- Theo đề nghị của đồng chí Giám đốc Sở Công nghiệp, Trưởng ban Cải tạo công thương nghiệp thành phố, Giám đốc Sở Tư pháp, \n \n \n QUYẾT ĐỊNH \n \n \n Điều 1.- \n \n \n 1/Tư nhân xin thành lập xí nghiệp, công"
+        },
+        {
+          "doc_id": "91643",
+          "title": "Quyết định 46/QĐ-UB-KT năm 1995 quy định về thủ tục cấp giấp phép thành lập và giấy chứng nhận đăng ký kinh doanh đối với doanh nghiệp tư nhân và công ty do Ủy ban nhân dân thành phố Hồ Chí Minh ban hành",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "07/01/1995",
+          "chunk_index": 5,
+          "excerpt": "Ngoài các loại giấy tờ nói ở điểm a, phải có thêm : \n \n \n - Công văn giới thiệu của Ủy ban nhân dân tỉnh, thành phố nơi thường trú. \n \n \n c- Đối với doanh nghiệp tư nhân xin kinh doanh những ngành, ng"
+        },
+        {
+          "doc_id": "101853",
+          "title": "Về việc triển khai thực hiện Thông tư Liên tịch số 05/1998/TTLT-KTĐT-TP ngày 10 tháng 7 năm 1998 của Bộ Kế hoạch và Đầu tư và Bộ Tư pháp.",
+          "authority": "ỦY BAN NHÂN DÂN THÀNH PHỐ HỒ CHÍ MINH",
+          "issue_date": "15/04/1999",
+          "chunk_index": 3,
+          "excerpt": "CHỈ THỊ \n \n \n Về việc triển khai thực hiện Thông tư Liên tịch số 05/1998/TTLT-KTĐT-TP ngày 10 tháng 7 năm 1998 của Bộ Kế hoạch và Đầu tư và Bộ Tư pháp. \n \n \n ______ \n \n \n Ngày 10 tháng 7 năm 1998, Bộ "
+        },
+        {
+          "doc_id": "169133",
+          "title": "Về chuyển đổi công ty nhà nước được thành lập và hoạt động theo Luật Doanh nghiệp nhà nước thành công ty trách nhiệm hữu hạn một thành viên tổ chức và hoạt động theo quy định tại Luật Doanh nghiệp",
+          "authority": "Chính phủ",
+          "issue_date": "16/07/2024",
+          "chunk_index": 43,
+          "excerpt": "Theo đề nghị của [6] ……………………………………………………………........... \n \n \n QUYẾT ĐỊNH: \n \n \n Điều 1. Chuyển đổi ......... [7] thành công ty trách nhiệm hữu hạn một thành viên tổ chức và hoạt động theo quy định tại"
+        }
+      ],
+      "trace": [
+        {
+          "icon": "🧠",
+          "label": "Query understanding",
+          "detail": "intent=`factual` | entities=[thành lập công ty trách nhiệm hữu hạn, thủ tục, bước] | rewritten: \"Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước nào?\"",
+          "latency_ms": 1515.4
+        },
+        {
+          "icon": "🔍",
+          "label": "Dense search",
+          "detail": "5 docs retrieved",
+          "latency_ms": 82.2
+        },
+        {
+          "icon": "📄",
+          "label": "Parent-doc expansion",
+          "detail": "4/5 chunks expanded to Điều-level (4 unique articles in context)",
+          "latency_ms": 4167.5
+        },
+        {
+          "icon": "✍️",
+          "label": "Generate answer",
+          "detail": "4 docs in context",
+          "latency_ms": 5218.3
+        },
+        {
+          "icon": "🔎",
+          "label": "Chain-of-Verification",
+          "detail": "✏️ revised (3/5 unverified)",
+          "latency_ms": 8837.4
+        },
+        {
+          "icon": "🔍",
+          "label": "Faithfulness check",
+          "detail": "score=36% | ✅ passed | 9 sentence(s) flagged",
+          "latency_ms": 385.6
+        }
+      ],
+      "analysis": {
+        "intent": "factual",
+        "entities": [
+          "thành lập công ty trách nhiệm hữu hạn",
+          "thủ tục",
+          "bước"
+        ],
+        "citations": [],
+        "temporal": null,
+        "rewritten_query": "Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước nào?"
+      }
+    },
+    "hybrid": {
+      "answer": "Xin lỗi, tôi không thể xác nhận câu trả lời này dựa trên các tài liệu pháp lý được cung cấp. Thông tin chưa được chứng minh đầy đủ bởi các văn bản pháp luật hiện có. Vui lòng tham khảo trực tiếp văn bản gốc.",
+      "abstained": true,
+      "faithfulness_score": 0.067,
+      "avg_contradiction": 0.198,
+      "avg_neutral": 0.591,
+      "cove_n_unverified": 5,
+      "cove_revision_made": true,
+      "latency_ms": 5180.247988999781,
+      "nli_detail": [
+        {
+          "sentence": "Thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên theo quy định tại Nghị định này (không rõ số hiệu trong tài liệu) bao gồm các bước chính sau:",
+          "entailment": 0.734,
+          "neutral": 0.181,
+          "contradiction": 0.085,
+          "passed": true
+        },
+        {
+          "sentence": "**Chuẩn bị hồ sơ**: Hồ sơ thành lập công ty trách nhiệm hữu hạn một thành viên bao gồm:",
+          "entailment": 0.255,
+          "neutral": 0.505,
+          "contradiction": 0.241,
+          "passed": false
+        },
+        {
+          "sentence": "- Đơn xin thành lập công ty.",
+          "entailment": 0.203,
+          "neutral": 0.535,
+          "contradiction": 0.262,
+          "passed": false
+        },
+        {
+          "sentence": "- Phương án kinh doanh ban đầu.",
+          "entailment": 0.203,
+          "neutral": 0.402,
+          "contradiction": 0.396,
+          "passed": false
+        },
+        {
+          "sentence": "- Dự thảo điều lệ công ty.",
+          "entailment": 0.229,
+          "neutral": 0.521,
+          "contradiction": 0.25,
+          "passed": false
+        },
+        {
+          "sentence": "- Tờ khai lý lịch của từng thành viên (nếu có).",
+          "entailment": 0.132,
+          "neutral": 0.706,
+          "contradiction": 0.163,
+          "passed": false
+        },
+        {
+          "sentence": "- Giấy chứng thực trụ sở của công ty (giấy chứng nhận sở hữu nhà hoặc hợp đồng thuê nhà có xác nhận).",
+          "entailment": 0.221,
+          "neutral": 0.553,
+          "contradiction": 0.227,
+          "passed": false
+        },
+        {
+          "sentence": "**Nộp hồ sơ**: Hồ sơ được nộp tại cơ quan có thẩm quyền (thường là Sở Kế hoạch và Đầu tư).",
+          "entailment": 0.103,
+          "neutral": 0.79,
+          "contradiction": 0.107,
+          "passed": false
+        },
+        {
+          "sentence": "**Xem xét hồ sơ**: Cơ quan có thẩm quyền sẽ xem xét hồ sơ trong thời gian quy định.",
+          "entailment": 0.201,
+          "neutral": 0.659,
+          "contradiction": 0.14,
+          "passed": false
+        },
+        {
+          "sentence": "Nếu hồ sơ đầy đủ và hợp lệ, cơ quan sẽ cấp Giấy chứng nhận đăng ký doanh nghiệp.",
+          "entailment": 0.002,
+          "neutral": 0.998,
+          "contradiction": 0.001,
+          "passed": false
+        },
+        {
+          "sentence": "**Công bố thông tin**: Sau khi nhận Giấy chứng nhận đăng ký doanh nghiệp, công ty phải thực hiện công bố thông tin trên Cổng thông tin quốc gia về đăng ký doanh nghiệp.",
+          "entailment": 0.264,
+          "neutral": 0.584,
+          "contradiction": 0.151,
+          "passed": false
+        },
+        {
+          "sentence": "**Khắc con dấu**: Công ty tiến hành khắc con dấu và thông báo mẫu dấu với cơ quan đăng ký kinh doanh.",
+          "entailment": 0.214,
+          "neutral": 0.403,
+          "contradiction": 0.383,
+          "passed": false
+        },
+        {
+          "sentence": "**Mở tài khoản ngân hàng**: Công ty mở tài khoản ngân hàng để thực hiện các giao dịch tài chính.",
+          "entailment": 0.189,
+          "neutral": 0.51,
+          "contradiction": 0.302,
+          "passed": false
+        },
+        {
+          "sentence": "**Đăng ký thuế**: Công ty thực hiện đăng ký thuế tại cơ quan thuế địa phương.",
+          "entailment": 0.167,
+          "neutral": 0.574,
+          "contradiction": 0.258,
+          "passed": false
+        },
+        {
+          "sentence": "Các bước này có thể thay đổi tùy theo quy định cụ thể của từng địa phương hoặc theo từng trường hợp cụ thể.",
+          "entailment": 0.047,
+          "neutral": 0.944,
+          "contradiction": 0.009,
+          "passed": false
+        }
+      ],
+      "cove_claims": [
+        {
+          "text": "Thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên bao gồm các bước chuẩn bị hồ sơ, nộp hồ sơ, xem xét hồ sơ, công bố thông tin, khắc con dấu, mở tài khoản ngân hàng và đăng ký thuế.",
+          "verification_q": "Thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên có bao nhiêu bước chính và chúng là gì?",
+          "supported": false,
+          "entailment": 0.097,
+          "neutral": 0.877,
+          "contradiction": 0.025
+        },
+        {
+          "text": "Hồ sơ thành lập công ty trách nhiệm hữu hạn một thành viên bao gồm đơn xin thành lập công ty, phương án kinh doanh ban đầu, dự thảo điều lệ công ty, tờ khai lý lịch của từng thành viên (nếu có), và giấy chứng thực trụ sở của công ty.",
+          "verification_q": "Hồ sơ cần chuẩn bị để thành lập công ty trách nhiệm hữu hạn một thành viên bao gồm những tài liệu nào?",
+          "supported": false,
+          "entailment": 0.054,
+          "neutral": 0.933,
+          "contradiction": 0.013
+        },
+        {
+          "text": "Hồ sơ được nộp tại cơ quan có thẩm quyền, thường là Sở Kế hoạch và Đầu tư.",
+          "verification_q": "Hồ sơ thành lập công ty trách nhiệm hữu hạn một thành viên được nộp tại cơ quan nào?",
+          "supported": false,
+          "entailment": 0.006,
+          "neutral": 0.983,
+          "contradiction": 0.011
+        },
+        {
+          "text": "Cơ quan có thẩm quyền sẽ xem xét hồ sơ trong thời gian quy định và cấp Giấy chứng nhận đăng ký doanh nghiệp nếu hồ sơ đầy đủ và hợp lệ.",
+          "verification_q": "Cơ quan có thẩm quyền sẽ làm gì sau khi xem xét hồ sơ thành lập công ty trách nhiệm hữu hạn một thành viên?",
+          "supported": false,
+          "entailment": 0.023,
+          "neutral": 0.968,
+          "contradiction": 0.008
+        },
+        {
+          "text": "Sau khi nhận Giấy chứng nhận đăng ký doanh nghiệp, công ty phải thực hiện công bố thông tin trên Cổng thông tin quốc gia về đăng ký doanh nghiệp.",
+          "verification_q": "Công ty phải thực hiện công bố thông tin ở đâu sau khi nhận Giấy chứng nhận đăng ký doanh nghiệp?",
+          "supported": false,
+          "entailment": 0.089,
+          "neutral": 0.893,
+          "contradiction": 0.018
+        }
+      ],
+      "sources": [
+        {
+          "doc_id": "32605",
+          "title": "Về thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu và công ty trách nhiệm hữu hạn một thành viên là công ty con của công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu",
+          "authority": "Chính phủ",
+          "issue_date": "13/11/2013",
+          "chunk_index": 1,
+          "excerpt": "Chương I \n \n \n NHỮNG QUY ĐỊNH CHUNG \n \n \n Điều 1. Phạm vi điều chỉnh \n \n \n Nghị định này quy định về điều kiện, trình tự, thủ tục thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành"
+        },
+        {
+          "doc_id": "32605",
+          "title": "Về thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu và công ty trách nhiệm hữu hạn một thành viên là công ty con của công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu",
+          "authority": "Chính phủ",
+          "issue_date": "13/11/2013",
+          "chunk_index": 10,
+          "excerpt": "n) Các quy định khác do cơ quan, tổ chức được giao thực hiện quyền, nghĩa vụ của chủ sở hữu công ty quyết định nhưng không được trái với quy định của pháp luật. \n \n \n 4. Trường hợp việc thành lập công"
+        },
+        {
+          "doc_id": "15076",
+          "title": "Luật sư",
+          "authority": "Quốc hội",
+          "issue_date": "29/06/2006",
+          "chunk_index": 31,
+          "excerpt": "2. Tên của văn phòng luật sư do luật sư lựa chọn và theo quy định của Luật Doanh nghiệp nhưng phải bao gồm cụm từ \"văn phòng luật sư\", không được trùng hoặc gây nhầm lẫn với tên của tổ chức hành nghề "
+        },
+        {
+          "doc_id": "97396",
+          "title": "Về thủ tục thành lập các xí nghiệp, công ty tư nhân sản xuất công nghiệp, dịch vụ công nghiệp, xây dựng, vận tải, nông lâm ngư nghiệp và kinh doanh thương mại, dịch vụ.",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "26/10/1989",
+          "chunk_index": 3,
+          "excerpt": "- Theo đề nghị của đồng chí Giám đốc Sở Công nghiệp, Trưởng ban Cải tạo công thương nghiệp thành phố, Giám đốc Sở Tư pháp, \n \n \n QUYẾT ĐỊNH \n \n \n Điều 1.- \n \n \n 1/Tư nhân xin thành lập xí nghiệp, công"
+        },
+        {
+          "doc_id": "91643",
+          "title": "Quyết định 46/QĐ-UB-KT năm 1995 quy định về thủ tục cấp giấp phép thành lập và giấy chứng nhận đăng ký kinh doanh đối với doanh nghiệp tư nhân và công ty do Ủy ban nhân dân thành phố Hồ Chí Minh ban hành",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "07/01/1995",
+          "chunk_index": 5,
+          "excerpt": "Ngoài các loại giấy tờ nói ở điểm a, phải có thêm : \n \n \n - Công văn giới thiệu của Ủy ban nhân dân tỉnh, thành phố nơi thường trú. \n \n \n c- Đối với doanh nghiệp tư nhân xin kinh doanh những ngành, ng"
+        }
+      ],
+      "trace": [
+        {
+          "icon": "🧠",
+          "label": "Query understanding",
+          "detail": "intent=`factual` | entities=[thành lập công ty trách nhiệm hữu hạn, thủ tục, bước] | rewritten: \"Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước nào?\"",
+          "latency_ms": 980.5
+        },
+        {
+          "icon": "📖",
+          "label": "BM25 search",
+          "detail": "10 candidates (keyword)",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "🔍",
+          "label": "Dense search",
+          "detail": "10 candidates (semantic)",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "🔀",
+          "label": "RRF fusion",
+          "detail": "17 unique candidates → top 5 docs",
+          "latency_ms": 503.2
+        },
+        {
+          "icon": "📄",
+          "label": "Parent-doc expansion",
+          "detail": "2/5 chunks expanded to Điều-level (5 unique articles in context)",
+          "latency_ms": 3696.6
+        },
+        {
+          "icon": "✍️",
+          "label": "Generate answer",
+          "detail": "5 docs in context",
+          "latency_ms": 5418.1
+        },
+        {
+          "icon": "🔎",
+          "label": "Chain-of-Verification",
+          "detail": "✏️ revised (5/5 unverified)",
+          "latency_ms": 11555.9
+        },
+        {
+          "icon": "🔍",
+          "label": "Faithfulness check",
+          "detail": "score=7% | ⚠️ abstaining | 14 sentence(s) flagged",
+          "latency_ms": 356.8
+        }
+      ],
+      "analysis": {
+        "intent": "factual",
+        "entities": [
+          "thành lập công ty trách nhiệm hữu hạn",
+          "thủ tục",
+          "bước"
+        ],
+        "citations": [],
+        "temporal": null,
+        "rewritten_query": "Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước nào?"
+      }
+    },
+    "reranker": {
+      "answer": "Câu trả lời đã được xác minh:\n\nThủ tục thành lập công ty trách nhiệm hữu hạn một thành viên bao gồm các bước cơ bản như sau:\n\n1. **Chuẩn bị hồ sơ**: [Cần xác nhận]\n\n2. **Nộp hồ sơ**: [Cần xác nhận]\n\n3. **Xem xét hồ sơ**: [Cần xác nhận]\n\n4. **Công bố thông tin**: Sau khi nhận Giấy chứng nhận đăng ký doanh nghiệp, công ty phải thực hiện nghĩa vụ công bố thông tin theo quy định.\n\n5. **Khắc con dấu**: [Cần xác nhận]\n\n6. **Mở tài khoản ngân hàng**: [Cần xác nhận]\n\n7. **Đăng ký thuế**: [Cần xác nhận]\n\nCác bước này có thể thay đổi tùy theo quy định cụ thể của từng địa phương và loại hình công ty. Do đó, cần tham khảo thêm các quy định cụ thể tại địa phương nơi công ty dự kiến thành lập.",
+      "abstained": false,
+      "faithfulness_score": 0.824,
+      "avg_contradiction": 0.105,
+      "avg_neutral": 0.305,
+      "cove_n_unverified": 4,
+      "cove_revision_made": true,
+      "latency_ms": 3197.8376480001316,
+      "nli_detail": [
+        {
+          "sentence": "Thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên được quy định tại Nghị định số 89/2024/NĐ-CP ngày 16 tháng 07 năm 2024 của Chính phủ.",
+          "entailment": 0.653,
+          "neutral": 0.122,
+          "contradiction": 0.225,
+          "passed": true
+        },
+        {
+          "sentence": "Dưới đây là các bước cơ bản trong thủ tục này:",
+          "entailment": 0.799,
+          "neutral": 0.12,
+          "contradiction": 0.082,
+          "passed": true
+        },
+        {
+          "sentence": "**Chuẩn bị hồ sơ**: Hồ sơ thành lập công ty trách nhiệm hữu hạn một thành viên bao gồm:",
+          "entailment": 0.642,
+          "neutral": 0.202,
+          "contradiction": 0.156,
+          "passed": true
+        },
+        {
+          "sentence": "- Tờ trình đề nghị thành lập công ty.",
+          "entailment": 0.797,
+          "neutral": 0.104,
+          "contradiction": 0.099,
+          "passed": true
+        },
+        {
+          "sentence": "- Đề án thành lập công ty.",
+          "entailment": 0.889,
+          "neutral": 0.054,
+          "contradiction": 0.057,
+          "passed": true
+        },
+        {
+          "sentence": "- Dự thảo điều lệ công ty.",
+          "entailment": 0.865,
+          "neutral": 0.069,
+          "contradiction": 0.066,
+          "passed": true
+        },
+        {
+          "sentence": "- Giấy tờ pháp lý của người đại diện theo pháp luật.",
+          "entailment": 0.852,
+          "neutral": 0.09,
+          "contradiction": 0.058,
+          "passed": true
+        },
+        {
+          "sentence": "- Các tài liệu khác theo yêu cầu của cơ quan có thẩm quyền.",
+          "entailment": 0.948,
+          "neutral": 0.027,
+          "contradiction": 0.025,
+          "passed": true
+        },
+        {
+          "sentence": "**Nộp hồ sơ**: Hồ sơ được nộp tại cơ quan đăng ký kinh doanh có thẩm quyền (thường là Phòng Đăng ký kinh doanh thuộc Sở Kế hoạch và Đầu tư).",
+          "entailment": 0.41,
+          "neutral": 0.458,
+          "contradiction": 0.131,
+          "passed": true
+        },
+        {
+          "sentence": "**Xem xét hồ sơ**: Cơ quan đăng ký kinh doanh sẽ xem xét tính hợp lệ của hồ sơ.",
+          "entailment": 0.536,
+          "neutral": 0.31,
+          "contradiction": 0.155,
+          "passed": true
+        },
+        {
+          "sentence": "Nếu hồ sơ đầy đủ và hợp lệ, cơ quan sẽ cấp Giấy chứng nhận đăng ký doanh nghiệp.",
+          "entailment": 0.016,
+          "neutral": 0.983,
+          "contradiction": 0.001,
+          "passed": false
+        },
+        {
+          "sentence": "**Công bố thông tin**: Sau khi nhận Giấy chứng nhận đăng ký doanh nghiệp, công ty phải thực hiện nghĩa vụ công bố thông tin theo quy định.",
+          "entailment": 0.868,
+          "neutral": 0.054,
+          "contradiction": 0.077,
+          "passed": true
+        },
+        {
+          "sentence": "**Khắc con dấu**: Công ty tiến hành khắc con dấu và thông báo mẫu dấu với cơ quan đăng ký kinh doanh.",
+          "entailment": 0.528,
+          "neutral": 0.286,
+          "contradiction": 0.185,
+          "passed": true
+        },
+        {
+          "sentence": "**Mở tài khoản ngân hàng**: Công ty mở tài khoản ngân hàng để thực hiện các giao dịch tài chính.",
+          "entailment": 0.468,
+          "neutral": 0.346,
+          "contradiction": 0.186,
+          "passed": true
+        },
+        {
+          "sentence": "**Đăng ký thuế**: Công ty thực hiện đăng ký thuế tại cơ quan thuế địa phương.",
+          "entailment": 0.406,
+          "neutral": 0.371,
+          "contradiction": 0.224,
+          "passed": true
+        },
+        {
+          "sentence": "Các bước này có thể thay đổi tùy theo quy định cụ thể của từng địa phương và loại hình công ty.",
+          "entailment": 0.233,
+          "neutral": 0.743,
+          "contradiction": 0.025,
+          "passed": false
+        },
+        {
+          "sentence": "Do đó, cần tham khảo thêm các quy định cụ thể tại địa phương nơi công ty dự kiến thành lập.",
+          "entailment": 0.107,
+          "neutral": 0.853,
+          "contradiction": 0.04,
+          "passed": false
+        }
+      ],
+      "cove_claims": [
+        {
+          "text": "Thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên được quy định tại Nghị định số 89/2024/NĐ-CP ngày 16 tháng 07 năm 2024 của Chính phủ.",
+          "verification_q": "Nghị định số 89/2024/NĐ-CP có quy định về thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên không?",
+          "supported": false,
+          "entailment": 0.127,
+          "neutral": 0.295,
+          "contradiction": 0.579
+        },
+        {
+          "text": "Hồ sơ thành lập công ty trách nhiệm hữu hạn một thành viên bao gồm tờ trình đề nghị thành lập công ty, đề án thành lập công ty, dự thảo điều lệ công ty, giấy tờ pháp lý của người đại diện theo pháp luật và các tài liệu khác theo yêu cầu của cơ quan có thẩm quyền.",
+          "verification_q": "Hồ sơ cần thiết để thành lập công ty trách nhiệm hữu hạn một thành viên bao gồm những tài liệu nào?",
+          "supported": false,
+          "entailment": 0.15,
+          "neutral": 0.641,
+          "contradiction": 0.209
+        },
+        {
+          "text": "Hồ sơ được nộp tại cơ quan đăng ký kinh doanh có thẩm quyền, thường là Phòng Đăng ký kinh doanh thuộc Sở Kế hoạch và Đầu tư.",
+          "verification_q": "Hồ sơ thành lập công ty trách nhiệm hữu hạn một thành viên được nộp ở đâu?",
+          "supported": false,
+          "entailment": 0.023,
+          "neutral": 0.954,
+          "contradiction": 0.023
+        },
+        {
+          "text": "Cơ quan đăng ký kinh doanh sẽ xem xét tính hợp lệ của hồ sơ và cấp Giấy chứng nhận đăng ký doanh nghiệp nếu hồ sơ đầy đủ và hợp lệ.",
+          "verification_q": "Cơ quan nào sẽ xem xét hồ sơ và cấp Giấy chứng nhận đăng ký doanh nghiệp cho công ty trách nhiệm hữu hạn một thành viên?",
+          "supported": false,
+          "entailment": 0.139,
+          "neutral": 0.852,
+          "contradiction": 0.009
+        },
+        {
+          "text": "Sau khi nhận Giấy chứng nhận đăng ký doanh nghiệp, công ty phải thực hiện nghĩa vụ công bố thông tin theo quy định.",
+          "verification_q": "Công ty trách nhiệm hữu hạn một thành viên có nghĩa vụ gì sau khi nhận Giấy chứng nhận đăng ký doanh nghiệp?",
+          "supported": true,
+          "entailment": 0.975,
+          "neutral": 0.016,
+          "contradiction": 0.009
+        }
+      ],
+      "sources": [
+        {
+          "doc_id": "32605",
+          "title": "Về thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu và công ty trách nhiệm hữu hạn một thành viên là công ty con của công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu",
+          "authority": "Chính phủ",
+          "issue_date": "13/11/2013",
+          "chunk_index": 10,
+          "excerpt": "n) Các quy định khác do cơ quan, tổ chức được giao thực hiện quyền, nghĩa vụ của chủ sở hữu công ty quyết định nhưng không được trái với quy định của pháp luật. \n \n \n 4. Trường hợp việc thành lập công"
+        },
+        {
+          "doc_id": "169133",
+          "title": "Về chuyển đổi công ty nhà nước được thành lập và hoạt động theo Luật Doanh nghiệp nhà nước thành công ty trách nhiệm hữu hạn một thành viên tổ chức và hoạt động theo quy định tại Luật Doanh nghiệp",
+          "authority": "Chính phủ",
+          "issue_date": "16/07/2024",
+          "chunk_index": 43,
+          "excerpt": "Theo đề nghị của [6] ……………………………………………………………........... \n \n \n QUYẾT ĐỊNH: \n \n \n Điều 1. Chuyển đổi ......... [7] thành công ty trách nhiệm hữu hạn một thành viên tổ chức và hoạt động theo quy định tại"
+        },
+        {
+          "doc_id": "32605",
+          "title": "Về thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu và công ty trách nhiệm hữu hạn một thành viên là công ty con của công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu",
+          "authority": "Chính phủ",
+          "issue_date": "13/11/2013",
+          "chunk_index": 1,
+          "excerpt": "Chương I \n \n \n NHỮNG QUY ĐỊNH CHUNG \n \n \n Điều 1. Phạm vi điều chỉnh \n \n \n Nghị định này quy định về điều kiện, trình tự, thủ tục thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành"
+        },
+        {
+          "doc_id": "169133",
+          "title": "Về chuyển đổi công ty nhà nước được thành lập và hoạt động theo Luật Doanh nghiệp nhà nước thành công ty trách nhiệm hữu hạn một thành viên tổ chức và hoạt động theo quy định tại Luật Doanh nghiệp",
+          "authority": "Chính phủ",
+          "issue_date": "16/07/2024",
+          "chunk_index": 52,
+          "excerpt": "Điều 3. Phê duyệt Biên bản kiểm kê và Báo cáo tài chính của công ty… [14] tại Đề án chuyển đổi của Công ty ….. …… ban hành kèm theo Quyết định này. \n \n \n Điều 4. Công ty trách nhiệm hữu hạn một thành "
+        },
+        {
+          "doc_id": "97396",
+          "title": "Về thủ tục thành lập các xí nghiệp, công ty tư nhân sản xuất công nghiệp, dịch vụ công nghiệp, xây dựng, vận tải, nông lâm ngư nghiệp và kinh doanh thương mại, dịch vụ.",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "26/10/1989",
+          "chunk_index": 4,
+          "excerpt": "- Theo đề nghị của đồng chí Giám đốc Sở Công nghiệp, Trưởng ban Cải tạo công thương nghiệp thành phố, Giám đốc Sở Tư pháp, \n \n \n QUYẾT ĐỊNH \n \n \n Điều 1.- \n \n \n 1/Tư nhân xin thành lập xí nghiệp, công"
+        }
+      ],
+      "trace": [
+        {
+          "icon": "🧠",
+          "label": "Query understanding",
+          "detail": "intent=`factual` | entities=[thành lập công ty trách nhiệm hữu hạn, thủ tục] | rewritten: \"Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước cụ thể nào?\"",
+          "latency_ms": 2322.6
+        },
+        {
+          "icon": "📖",
+          "label": "BM25 search",
+          "detail": "10 candidates (keyword)",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "🔍",
+          "label": "Dense search",
+          "detail": "10 candidates (semantic)",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "🔀",
+          "label": "RRF fusion",
+          "detail": "17 unique candidates → top 10 docs",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "📊",
+          "label": "CrossEncoder reranker",
+          "detail": "10 candidates → top 5 docs",
+          "latency_ms": 331.4
+        },
+        {
+          "icon": "📄",
+          "label": "Parent-doc expansion",
+          "detail": "3/5 chunks expanded to Điều-level (5 unique articles in context)",
+          "latency_ms": 1.1
+        },
+        {
+          "icon": "✍️",
+          "label": "Generate answer",
+          "detail": "5 docs in context",
+          "latency_ms": 5303.6
+        },
+        {
+          "icon": "🔎",
+          "label": "Chain-of-Verification",
+          "detail": "✏️ revised (4/5 unverified)",
+          "latency_ms": 9974.2
+        },
+        {
+          "icon": "🔍",
+          "label": "Faithfulness check",
+          "detail": "score=82% | ✅ passed | 3 sentence(s) flagged",
+          "latency_ms": 299.9
+        }
+      ],
+      "analysis": {
+        "intent": "factual",
+        "entities": [
+          "thành lập công ty trách nhiệm hữu hạn",
+          "thủ tục"
+        ],
+        "citations": [],
+        "temporal": null,
+        "rewritten_query": "Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước cụ thể nào?"
+      }
+    },
+    "graph": {
+      "answer": "Dựa trên tài liệu tham khảo, thủ tục thành lập công ty trách nhiệm hữu hạn (TNHH) có thể được tóm tắt như sau:\n\n1. **Chuẩn bị hồ sơ**: \n   - Đơn xin thành lập công ty.\n   - Phương án kinh doanh ban đầu.\n   - Dự thảo điều lệ công ty.\n   - Tờ khai lý lịch của từng thành viên (cá nhân tham gia thành lập công ty).\n   - Giấy chứng thực trụ sở của công ty (bao gồm giấy chứng nhận sở hữu nhà hoặc hợp đồng thuê nhà có xác nhận của công chứng). [Cần xác nhận]\n\n2. **Nộp hồ sơ**: Hồ sơ được nộp tại Sở Công nghiệp hoặc Sở Thương mại, tùy thuộc vào ngành nghề kinh doanh. ✅ [XÁC NHẬN]\n\n3. **Xem xét hồ sơ**: \n   - Sở được ủy quyền sẽ liên hệ với Ủy ban nhân dân quận, huyện để tham khảo ý kiến về các điều kiện pháp lý của người sáng lập và địa điểm trụ sở. [Cần xác nhận]\n   - Các Sở quản lý ngành có liên quan sẽ cho ý kiến về phương án sản xuất, kinh doanh, dịch vụ bằng văn bản. [Cần xác nhận]\n\n4. **Cấp giấy phép**: \n   - Sau khi hồ sơ được xem xét và đủ điều kiện, Sở sẽ trình Ủy ban nhân dân thành phố cấp giấy phép thành lập công ty. [Cần xác nhận]\n\n5. **Đăng ký kinh doanh**: Sau khi có giấy phép, công ty sẽ được cấp Giấy chứng nhận đăng ký kinh doanh. [Cần xác nhận]\n\n6. **Thực hiện các nghĩa vụ sau thành lập**: Công ty cần thực hiện các nghĩa vụ theo quy định của pháp luật như đăng ký thuế và mở tài khoản ngân hàng sau khi thành lập. [Cần xác nhận]\n\nThông tin chi tiết về các bước này có thể được tìm thấy trong các văn bản pháp luật như Quyết định số 639/QĐ-UB ngày 26/10/1989 và các quy định liên quan khác.",
+      "abstained": false,
+      "faithfulness_score": 0.375,
+      "avg_contradiction": 0.287,
+      "avg_neutral": 0.423,
+      "cove_n_unverified": 4,
+      "cove_revision_made": true,
+      "latency_ms": 11681.535191999956,
+      "nli_detail": [
+        {
+          "sentence": "Dựa trên tài liệu tham khảo, thủ tục thành lập công ty trách nhiệm hữu hạn (TNHH) có thể được tóm tắt như sau:",
+          "entailment": 0.712,
+          "neutral": 0.227,
+          "contradiction": 0.061,
+          "passed": true
+        },
+        {
+          "sentence": "**Chuẩn bị hồ sơ**:",
+          "entailment": 0.352,
+          "neutral": 0.05,
+          "contradiction": 0.598,
+          "passed": true
+        },
+        {
+          "sentence": "- Đơn xin thành lập công ty.",
+          "entailment": 0.162,
+          "neutral": 0.01,
+          "contradiction": 0.828,
+          "passed": false
+        },
+        {
+          "sentence": "- Phương án kinh doanh ban đầu.",
+          "entailment": 0.101,
+          "neutral": 0.012,
+          "contradiction": 0.887,
+          "passed": false
+        },
+        {
+          "sentence": "- Dự thảo điều lệ công ty.",
+          "entailment": 0.141,
+          "neutral": 0.057,
+          "contradiction": 0.802,
+          "passed": false
+        },
+        {
+          "sentence": "- Tờ khai lý lịch của từng thành viên (cá nhân tham gia thành lập công ty).",
+          "entailment": 0.171,
+          "neutral": 0.662,
+          "contradiction": 0.167,
+          "passed": false
+        },
+        {
+          "sentence": "- Giấy chứng thực trụ sở của công ty (bao gồm giấy chứng nhận sở hữu nhà hoặc hợp đồng thuê nhà có xác nhận của công chứng).",
+          "entailment": 0.506,
+          "neutral": 0.451,
+          "contradiction": 0.042,
+          "passed": true
+        },
+        {
+          "sentence": "**Nộp hồ sơ**: Hồ sơ được nộp tại Sở Công nghiệp hoặc Sở Thương mại (tùy thuộc vào ngành nghề kinh doanh).",
+          "entailment": 0.952,
+          "neutral": 0.035,
+          "contradiction": 0.013,
+          "passed": true
+        },
+        {
+          "sentence": "**Xem xét hồ sơ**:",
+          "entailment": 0.443,
+          "neutral": 0.072,
+          "contradiction": 0.485,
+          "passed": true
+        },
+        {
+          "sentence": "- Sở được ủy quyền sẽ liên hệ với Ủy ban nhân dân quận, huyện để tham khảo ý kiến về các điều kiện pháp lý của người sáng lập, địa điểm trụ sở, ảnh hưởng môi sinh môi trường, phòng cháy chữa cháy, v.v.",
+          "entailment": 0.137,
+          "neutral": 0.856,
+          "contradiction": 0.007,
+          "passed": false
+        },
+        {
+          "sentence": "- Các Sở quản lý ngành có liên quan sẽ cho ý kiến về phương án sản xuất, kinh doanh, dịch vụ bằng văn bản.",
+          "entailment": 0.025,
+          "neutral": 0.973,
+          "contradiction": 0.003,
+          "passed": false
+        },
+        {
+          "sentence": "**Cấp giấy phép**:",
+          "entailment": 0.292,
+          "neutral": 0.054,
+          "contradiction": 0.654,
+          "passed": false
+        },
+        {
+          "sentence": "- Sau khi hồ sơ được xem xét và đủ điều kiện, Sở sẽ trình Ủy ban nhân dân thành phố cấp giấy phép thành lập công ty.",
+          "entailment": 0.113,
+          "neutral": 0.886,
+          "contradiction": 0.001,
+          "passed": false
+        },
+        {
+          "sentence": "**Đăng ký kinh doanh**: Sau khi có giấy phép, công ty sẽ được cấp Giấy chứng nhận đăng ký kinh doanh.",
+          "entailment": 0.351,
+          "neutral": 0.636,
+          "contradiction": 0.013,
+          "passed": true
+        },
+        {
+          "sentence": "**Thực hiện các nghĩa vụ sau thành lập**: Công ty cần thực hiện các nghĩa vụ theo quy định của pháp luật như đăng ký thuế, mở tài khoản ngân hàng, v.v.",
+          "entailment": 0.112,
+          "neutral": 0.87,
+          "contradiction": 0.018,
+          "passed": false
+        },
+        {
+          "sentence": "Thông tin chi tiết về các bước này có thể được tìm thấy trong các văn bản pháp luật như Quyết định số 639/QĐ-UB ngày 26/10/1989 và các quy định liên quan khác.",
+          "entailment": 0.07,
+          "neutral": 0.914,
+          "contradiction": 0.015,
+          "passed": false
+        }
+      ],
+      "cove_claims": [
+        {
+          "text": "Thủ tục thành lập công ty trách nhiệm hữu hạn (TNHH) bao gồm việc chuẩn bị hồ sơ như đơn xin thành lập công ty, phương án kinh doanh ban đầu, dự thảo điều lệ công ty, tờ khai lý lịch của từng thành viên và giấy chứng thực trụ sở của công ty.",
+          "verification_q": "Thủ tục thành lập công ty TNHH có bao gồm những loại hồ sơ nào?",
+          "supported": false,
+          "entailment": 0.137,
+          "neutral": 0.513,
+          "contradiction": 0.351
+        },
+        {
+          "text": "Hồ sơ thành lập công ty TNHH được nộp tại Sở Công nghiệp hoặc Sở Thương mại, tùy thuộc vào ngành nghề kinh doanh.",
+          "verification_q": "Hồ sơ thành lập công ty TNHH được nộp ở đâu?",
+          "supported": true,
+          "entailment": 0.661,
+          "neutral": 0.297,
+          "contradiction": 0.043
+        },
+        {
+          "text": "Sở được ủy quyền sẽ liên hệ với Ủy ban nhân dân quận, huyện để tham khảo ý kiến về các điều kiện pháp lý của người sáng lập và địa điểm trụ sở.",
+          "verification_q": "Sở nào sẽ liên hệ với Ủy ban nhân dân quận, huyện để tham khảo ý kiến về điều kiện pháp lý khi thành lập công ty?",
+          "supported": false,
+          "entailment": 0.118,
+          "neutral": 0.856,
+          "contradiction": 0.026
+        },
+        {
+          "text": "Sau khi hồ sơ được xem xét và đủ điều kiện, Sở sẽ trình Ủy ban nhân dân thành phố cấp giấy phép thành lập công ty.",
+          "verification_q": "Ai sẽ cấp giấy phép thành lập công ty sau khi hồ sơ được xem xét và đủ điều kiện?",
+          "supported": false,
+          "entailment": 0.035,
+          "neutral": 0.963,
+          "contradiction": 0.002
+        },
+        {
+          "text": "Công ty cần thực hiện các nghĩa vụ theo quy định của pháp luật như đăng ký thuế và mở tài khoản ngân hàng sau khi thành lập.",
+          "verification_q": "Công ty cần thực hiện những nghĩa vụ gì sau khi thành lập?",
+          "supported": false,
+          "entailment": 0.017,
+          "neutral": 0.867,
+          "contradiction": 0.117
+        }
+      ],
+      "sources": [
+        {
+          "doc_id": "97396",
+          "title": "Về thủ tục thành lập các xí nghiệp, công ty tư nhân sản xuất công nghiệp, dịch vụ công nghiệp, xây dựng, vận tải, nông lâm ngư nghiệp và kinh doanh thương mại, dịch vụ.",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "26/10/1989",
+          "chunk_index": 3,
+          "excerpt": "- Theo đề nghị của đồng chí Giám đốc Sở Công nghiệp, Trưởng ban Cải tạo công thương nghiệp thành phố, Giám đốc Sở Tư pháp, \n \n \n QUYẾT ĐỊNH \n \n \n Điều 1.- \n \n \n 1/Tư nhân xin thành lập xí nghiệp, công"
+        },
+        {
+          "doc_id": "91643",
+          "title": "Quyết định 46/QĐ-UB-KT năm 1995 quy định về thủ tục cấp giấp phép thành lập và giấy chứng nhận đăng ký kinh doanh đối với doanh nghiệp tư nhân và công ty do Ủy ban nhân dân thành phố Hồ Chí Minh ban hành",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "07/01/1995",
+          "chunk_index": 5,
+          "excerpt": "Ngoài các loại giấy tờ nói ở điểm a, phải có thêm : \n \n \n - Công văn giới thiệu của Ủy ban nhân dân tỉnh, thành phố nơi thường trú. \n \n \n c- Đối với doanh nghiệp tư nhân xin kinh doanh những ngành, ng"
+        },
+        {
+          "doc_id": "100898",
+          "title": "Về việc ban hành quy định về thủ tục cấp giấp phép thành lập và giấy chứng nhận đăng ký kinh doanh đối với doanh nghiệp tư nhân và công ty",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "07/01/1995",
+          "chunk_index": 1,
+          "excerpt": "Căn cứ Nghị quyết số 38/CP ngày 4/5/1994 của Chính phủ về việc cải cách một bước thủ tục hành chính trong việc giải quyết công việc của công dân và tổ chức ; \n \n Căn cứ Thông tư số 472/PLDSKT ngày 20/"
+        },
+        {
+          "doc_id": "100898",
+          "title": "Về việc ban hành quy định về thủ tục cấp giấp phép thành lập và giấy chứng nhận đăng ký kinh doanh đối với doanh nghiệp tư nhân và công ty",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "07/01/1995",
+          "chunk_index": 0,
+          "excerpt": "QUYẾT ĐỊNH \n \n \n Về việc ban hành quy định về thủ tục cấp giấp phép thành lập và giấy chứng nhận đăng ký kinh doanh đối với doanh nghiệp tư nhân và công ty \n \n \n ___________________________ \n \n \n   \n "
+        }
+      ],
+      "trace": [
+        {
+          "icon": "🧠",
+          "label": "Query understanding",
+          "detail": "intent=`factual` | entities=[thành lập công ty trách nhiệm hữu hạn, thủ tục] | rewritten: \"Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước cụ thể nào?\"",
+          "latency_ms": 1915.8
+        },
+        {
+          "icon": "🔍",
+          "label": "Dense seed search",
+          "detail": "3 seed nodes: 97396, 91643",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "🕸️",
+          "label": "Graph hop 1",
+          "detail": "+9 nodes via [Văn bản dẫn chiếu, Văn bản hết hiệu lực…]",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "🕸️",
+          "label": "Graph hop 2",
+          "detail": "+50 nodes via [Văn bản hết hiệu lực, Văn bản căn cứ…] (capped 387→50)",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "📥",
+          "label": "Fetch expanded nodes",
+          "detail": "10 docs from 40 nodes (capped to 40/59)",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "📄",
+          "label": "Graph result",
+          "detail": "5 docs from 61 total reachable nodes",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "📄",
+          "label": "Parent-doc expansion",
+          "detail": "4/5 chunks expanded to Điều-level (4 unique articles in context)",
+          "latency_ms": 3603.7
+        },
+        {
+          "icon": "✍️",
+          "label": "Generate answer",
+          "detail": "4 docs in context",
+          "latency_ms": 5704.4
+        },
+        {
+          "icon": "🔎",
+          "label": "Chain-of-Verification",
+          "detail": "✏️ revised (4/5 unverified)",
+          "latency_ms": 11551.7
+        },
+        {
+          "icon": "🔍",
+          "label": "Faithfulness check",
+          "detail": "score=38% | ✅ passed | 10 sentence(s) flagged",
+          "latency_ms": 392.3
+        }
+      ],
+      "analysis": {
+        "intent": "factual",
+        "entities": [
+          "thành lập công ty trách nhiệm hữu hạn",
+          "thủ tục"
+        ],
+        "citations": [],
+        "temporal": null,
+        "rewritten_query": "Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước cụ thể nào?"
+      }
+    },
+    "ppr": {
+      "answer": "Dựa trên tài liệu tham khảo, thủ tục thành lập công ty trách nhiệm hữu hạn (TNHH) có thể được tóm tắt như sau:\n\n1. **Chuẩn bị hồ sơ**: \n   - Đơn xin thành lập công ty.\n   - Phương án kinh doanh ban đầu.\n   - Dự thảo điều lệ công ty.\n   - Tờ khai lý lịch của từng thành viên (cá nhân tham gia thành lập công ty).\n   - Giấy chứng thực trụ sở của công ty (bao gồm giấy chứng nhận sở hữu nhà hoặc hợp đồng thuê nhà có xác nhận của công chứng). [Cần xác nhận]\n\n2. **Nộp hồ sơ**: Hồ sơ thành lập công ty được nộp tại Sở Công nghiệp hoặc Sở Thương mại, tùy thuộc vào ngành nghề kinh doanh. [XÁC NHẬN]\n\n3. **Xem xét hồ sơ**: \n   - Sở được ủy quyền sẽ liên hệ với Ủy ban nhân dân quận, huyện để tham khảo ý kiến về các điều kiện pháp lý của người sáng lập và địa điểm trụ sở. [Cần xác nhận]\n   - Các Sở quản lý ngành có liên quan sẽ cho ý kiến về phương án sản xuất, kinh doanh, dịch vụ bằng văn bản. [Cần xác nhận]\n\n4. **Cấp giấy phép**: \n   - Sau khi hoàn tất các bước, Sở được ủy quyền sẽ trình Ủy ban nhân dân thành phố cấp giấy phép thành lập công ty. [Cần xác nhận]\n\n5. **Thực hiện các nghĩa vụ sau khi được cấp giấy phép**: \n   - Công ty phải thực hiện các nghĩa vụ theo quy định của pháp luật, bao gồm việc đăng ký thuế và mở tài khoản ngân hàng. [Cần xác nhận]\n\nLưu ý rằng các bước cụ thể có thể thay đổi tùy theo quy định của từng địa phương và ngành nghề kinh doanh.",
+      "abstained": false,
+      "faithfulness_score": 0.438,
+      "avg_contradiction": 0.299,
+      "avg_neutral": 0.378,
+      "cove_n_unverified": 4,
+      "cove_revision_made": true,
+      "latency_ms": 8792.872708000232,
+      "nli_detail": [
+        {
+          "sentence": "Dựa trên tài liệu tham khảo, thủ tục thành lập công ty trách nhiệm hữu hạn (TNHH) có thể được tóm tắt như sau:",
+          "entailment": 0.712,
+          "neutral": 0.227,
+          "contradiction": 0.061,
+          "passed": true
+        },
+        {
+          "sentence": "**Chuẩn bị hồ sơ**:",
+          "entailment": 0.352,
+          "neutral": 0.05,
+          "contradiction": 0.598,
+          "passed": true
+        },
+        {
+          "sentence": "- Đơn xin thành lập công ty.",
+          "entailment": 0.162,
+          "neutral": 0.01,
+          "contradiction": 0.828,
+          "passed": false
+        },
+        {
+          "sentence": "- Phương án kinh doanh ban đầu.",
+          "entailment": 0.101,
+          "neutral": 0.012,
+          "contradiction": 0.887,
+          "passed": false
+        },
+        {
+          "sentence": "- Dự thảo điều lệ công ty.",
+          "entailment": 0.141,
+          "neutral": 0.057,
+          "contradiction": 0.802,
+          "passed": false
+        },
+        {
+          "sentence": "- Tờ khai lý lịch của từng thành viên (cá nhân tham gia thành lập công ty).",
+          "entailment": 0.171,
+          "neutral": 0.662,
+          "contradiction": 0.167,
+          "passed": false
+        },
+        {
+          "sentence": "- Giấy chứng thực trụ sở của công ty (bao gồm giấy chứng nhận sở hữu nhà hoặc hợp đồng thuê nhà có xác nhận của công chứng).",
+          "entailment": 0.506,
+          "neutral": 0.451,
+          "contradiction": 0.042,
+          "passed": true
+        },
+        {
+          "sentence": "**Nộp hồ sơ**: Hồ sơ thành lập công ty được nộp tại Sở Công nghiệp hoặc Sở Thương mại (tùy thuộc vào ngành nghề kinh doanh).",
+          "entailment": 0.944,
+          "neutral": 0.047,
+          "contradiction": 0.009,
+          "passed": true
+        },
+        {
+          "sentence": "**Xem xét hồ sơ**:",
+          "entailment": 0.443,
+          "neutral": 0.072,
+          "contradiction": 0.485,
+          "passed": true
+        },
+        {
+          "sentence": "- Sở được ủy quyền sẽ liên hệ với Ủy ban nhân dân quận, huyện để tham khảo ý kiến về các điều kiện pháp lý của người sáng lập, địa điểm trụ sở, ảnh hưởng môi trường, phòng cháy chữa cháy, v.v.",
+          "entailment": 0.113,
+          "neutral": 0.883,
+          "contradiction": 0.004,
+          "passed": false
+        },
+        {
+          "sentence": "- Các Sở quản lý ngành có liên quan sẽ cho ý kiến về phương án sản xuất, kinh doanh, dịch vụ bằng văn bản.",
+          "entailment": 0.025,
+          "neutral": 0.973,
+          "contradiction": 0.003,
+          "passed": false
+        },
+        {
+          "sentence": "**Cấp giấy phép**:",
+          "entailment": 0.292,
+          "neutral": 0.054,
+          "contradiction": 0.654,
+          "passed": false
+        },
+        {
+          "sentence": "- Sau khi hoàn tất các bước trên, Sở được ủy quyền sẽ trình Ủy ban nhân dân thành phố cấp giấy phép thành lập công ty.",
+          "entailment": 0.083,
+          "neutral": 0.917,
+          "contradiction": 0.001,
+          "passed": false
+        },
+        {
+          "sentence": "**Thực hiện các nghĩa vụ sau khi được cấp giấy phép**:",
+          "entailment": 0.615,
+          "neutral": 0.159,
+          "contradiction": 0.226,
+          "passed": true
+        },
+        {
+          "sentence": "- Công ty phải thực hiện các nghĩa vụ theo quy định của pháp luật, bao gồm việc đăng ký thuế, mở tài khoản ngân hàng, và các thủ tục khác theo quy định.",
+          "entailment": 0.381,
+          "neutral": 0.602,
+          "contradiction": 0.017,
+          "passed": true
+        },
+        {
+          "sentence": "Lưu ý rằng các bước cụ thể có thể thay đổi tùy theo quy định của từng địa phương và ngành nghề kinh doanh.",
+          "entailment": 0.117,
+          "neutral": 0.88,
+          "contradiction": 0.003,
+          "passed": false
+        }
+      ],
+      "cove_claims": [
+        {
+          "text": "Thủ tục thành lập công ty trách nhiệm hữu hạn (TNHH) bao gồm việc chuẩn bị hồ sơ như đơn xin thành lập công ty, phương án kinh doanh ban đầu, dự thảo điều lệ công ty, tờ khai lý lịch của từng thành viên và giấy chứng thực trụ sở của công ty.",
+          "verification_q": "Thủ tục thành lập công ty TNHH có bao gồm những loại hồ sơ nào?",
+          "supported": false,
+          "entailment": 0.205,
+          "neutral": 0.609,
+          "contradiction": 0.186
+        },
+        {
+          "text": "Hồ sơ thành lập công ty được nộp tại Sở Công nghiệp hoặc Sở Thương mại, tùy thuộc vào ngành nghề kinh doanh.",
+          "verification_q": "Hồ sơ thành lập công ty TNHH được nộp ở đâu?",
+          "supported": true,
+          "entailment": 0.765,
+          "neutral": 0.197,
+          "contradiction": 0.038
+        },
+        {
+          "text": "Sở được ủy quyền sẽ liên hệ với Ủy ban nhân dân quận, huyện để tham khảo ý kiến về các điều kiện pháp lý của người sáng lập và địa điểm trụ sở.",
+          "verification_q": "Sở nào sẽ liên hệ với Ủy ban nhân dân quận, huyện để tham khảo ý kiến về điều kiện pháp lý khi thành lập công ty?",
+          "supported": false,
+          "entailment": 0.218,
+          "neutral": 0.702,
+          "contradiction": 0.08
+        },
+        {
+          "text": "Sau khi hoàn tất các bước, Sở được ủy quyền sẽ trình Ủy ban nhân dân thành phố cấp giấy phép thành lập công ty.",
+          "verification_q": "Ai sẽ cấp giấy phép thành lập công ty sau khi hoàn tất các bước thủ tục?",
+          "supported": false,
+          "entailment": 0.014,
+          "neutral": 0.985,
+          "contradiction": 0.001
+        },
+        {
+          "text": "Công ty phải thực hiện các nghĩa vụ theo quy định của pháp luật, bao gồm việc đăng ký thuế và mở tài khoản ngân hàng.",
+          "verification_q": "Công ty TNHH cần thực hiện những nghĩa vụ gì sau khi được cấp giấy phép?",
+          "supported": false,
+          "entailment": 0.063,
+          "neutral": 0.845,
+          "contradiction": 0.092
+        }
+      ],
+      "sources": [
+        {
+          "doc_id": "97396",
+          "title": "Về thủ tục thành lập các xí nghiệp, công ty tư nhân sản xuất công nghiệp, dịch vụ công nghiệp, xây dựng, vận tải, nông lâm ngư nghiệp và kinh doanh thương mại, dịch vụ.",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "26/10/1989",
+          "chunk_index": 3,
+          "excerpt": "- Theo đề nghị của đồng chí Giám đốc Sở Công nghiệp, Trưởng ban Cải tạo công thương nghiệp thành phố, Giám đốc Sở Tư pháp, \n \n \n QUYẾT ĐỊNH \n \n \n Điều 1.- \n \n \n 1/Tư nhân xin thành lập xí nghiệp, công"
+        },
+        {
+          "doc_id": "91643",
+          "title": "Quyết định 46/QĐ-UB-KT năm 1995 quy định về thủ tục cấp giấp phép thành lập và giấy chứng nhận đăng ký kinh doanh đối với doanh nghiệp tư nhân và công ty do Ủy ban nhân dân thành phố Hồ Chí Minh ban hành",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "07/01/1995",
+          "chunk_index": 5,
+          "excerpt": "Ngoài các loại giấy tờ nói ở điểm a, phải có thêm : \n \n \n - Công văn giới thiệu của Ủy ban nhân dân tỉnh, thành phố nơi thường trú. \n \n \n c- Đối với doanh nghiệp tư nhân xin kinh doanh những ngành, ng"
+        },
+        {
+          "doc_id": "97490",
+          "title": "Về việc bãi bỏ các văn bản qui phạm pháp luật hết hiệu lực do Ủy ban nhân dân thành phố ban hành từ ngày 02/7/1976 đến ngày 31/12/1996.",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "21/08/1998",
+          "chunk_index": 1,
+          "excerpt": "Điều 2.  Chánh Văn phòng Ủy ban nhân dân thành phố, Thủ trưởng các cơ quan ban ngành thành phố và Ban chỉ đạo rà soát văn bản qui phạm pháp luật thành phố chịu trách nhiệm thi hành quyết định này./."
+        },
+        {
+          "doc_id": "97490",
+          "title": "Về việc bãi bỏ các văn bản qui phạm pháp luật hết hiệu lực do Ủy ban nhân dân thành phố ban hành từ ngày 02/7/1976 đến ngày 31/12/1996.",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "21/08/1998",
+          "chunk_index": 0,
+          "excerpt": "QUYẾT ĐỊNH \n \n \n V/v bãi bỏ các văn bản qui phạm pháp luật hết hiệu lực do Ủy ban nhân dân thành phố ban hành từ ngày 02/7/1976 đến ngày 31/12/1996. \n \n \n ____________ \n \n \n   \n \n \n ỦY BAN NHÂN DÂN TH"
+        }
+      ],
+      "trace": [
+        {
+          "icon": "🧠",
+          "label": "Query understanding",
+          "detail": "intent=`factual` | entities=[thành lập công ty trách nhiệm hữu hạn, thủ tục] | rewritten: \"Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước nào?\"",
+          "latency_ms": 1023.7
+        },
+        {
+          "icon": "🔍",
+          "label": "PPR seed search",
+          "detail": "3 seeds: 97396, 91643, 97396",
+          "latency_ms": 69.2
+        },
+        {
+          "icon": "📡",
+          "label": "Personalized PageRank",
+          "detail": "α=0.85 | top scores: [91643=0.0889, 3637=0.0830, 97396=0.0756] | 5 new nodes discovered → 5 docs",
+          "latency_ms": 2114.8
+        },
+        {
+          "icon": "📄",
+          "label": "Parent-doc expansion",
+          "detail": "4/5 chunks expanded to Điều-level (4 unique articles in context)",
+          "latency_ms": 0.5
+        },
+        {
+          "icon": "✍️",
+          "label": "Generate answer",
+          "detail": "4 docs in context",
+          "latency_ms": 6183.2
+        },
+        {
+          "icon": "🔎",
+          "label": "Chain-of-Verification",
+          "detail": "✏️ revised (4/5 unverified)",
+          "latency_ms": 11006.6
+        },
+        {
+          "icon": "🔍",
+          "label": "Faithfulness check",
+          "detail": "score=44% | ✅ passed | 9 sentence(s) flagged",
+          "latency_ms": 481.3
+        }
+      ],
+      "analysis": {
+        "intent": "factual",
+        "entities": [
+          "thành lập công ty trách nhiệm hữu hạn",
+          "thủ tục"
+        ],
+        "citations": [],
+        "temporal": null,
+        "rewritten_query": "Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước nào?"
+      }
+    },
+    "agentic": {
+      "answer": "Thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên được quy định tại Nghị định liên quan đến điều kiện, trình tự, thủ tục thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu. Dưới đây là các bước cơ bản trong thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên:\n\n1. **Chuẩn bị hồ sơ**: Hồ sơ cần bao gồm tờ trình đề nghị thành lập công ty trách nhiệm hữu hạn một thành viên, đề án thành lập công ty và các tài liệu khác theo quy định của pháp luật. [Cần xác nhận]\n\n2. **Nộp hồ sơ**: Hồ sơ được nộp tại cơ quan có thẩm quyền, thường là Sở Kế hoạch và Đầu tư hoặc cơ quan nhà nước có thẩm quyền khác. [Cần xác nhận]\n\n3. **Xem xét hồ sơ**: Cơ quan có thẩm quyền sẽ xem xét hồ sơ và có thể yêu cầu bổ sung, sửa đổi nếu cần thiết.\n\n4. **Cấp Giấy chứng nhận đăng ký doanh nghiệp**: Nếu hồ sơ hợp lệ, cơ quan có thẩm quyền sẽ cấp Giấy chứng nhận đăng ký doanh nghiệp cho công ty trách nhiệm hữu hạn một thành viên. [Cần xác nhận]\n\n5. **Thực hiện các nghĩa vụ sau khi thành lập**: Sau khi được cấp Giấy chứng nhận, công ty cần thực hiện các nghĩa vụ như đăng ký thuế, mở tài khoản ngân hàng, và các thủ tục khác theo quy định của pháp luật. [Cần xác nhận]\n\nCác bước cụ thể có thể thay đổi tùy theo quy định của từng địa phương và loại hình công ty, nhưng đây là quy trình chung theo quy định tại Nghị định về công ty trách nhiệm hữu hạn một thành viên (Nghị định số 50/2016/NĐ-CP).",
+      "abstained": false,
+      "faithfulness_score": 0.545,
+      "avg_contradiction": 0.19,
+      "avg_neutral": 0.422,
+      "cove_n_unverified": 4,
+      "cove_revision_made": true,
+      "latency_ms": 2164.3960360001984,
+      "nli_detail": [
+        {
+          "sentence": "Thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên được quy định tại Nghị định liên quan đến điều kiện, trình tự, thủ tục thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu.",
+          "entailment": 0.886,
+          "neutral": 0.065,
+          "contradiction": 0.048,
+          "passed": true
+        },
+        {
+          "sentence": "Dưới đây là các bước cơ bản trong thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên:",
+          "entailment": 0.596,
+          "neutral": 0.227,
+          "contradiction": 0.178,
+          "passed": true
+        },
+        {
+          "sentence": "**Chuẩn bị hồ sơ**: Hồ sơ cần bao gồm:",
+          "entailment": 0.292,
+          "neutral": 0.416,
+          "contradiction": 0.292,
+          "passed": false
+        },
+        {
+          "sentence": "- Tờ trình đề nghị thành lập công ty trách nhiệm hữu hạn một thành viên.",
+          "entailment": 0.374,
+          "neutral": 0.203,
+          "contradiction": 0.423,
+          "passed": true
+        },
+        {
+          "sentence": "- Đề án thành lập công ty trách nhiệm hữu hạn một thành viên.",
+          "entailment": 0.347,
+          "neutral": 0.146,
+          "contradiction": 0.507,
+          "passed": true
+        },
+        {
+          "sentence": "- Các tài liệu khác theo quy định của pháp luật.",
+          "entailment": 0.696,
+          "neutral": 0.108,
+          "contradiction": 0.196,
+          "passed": true
+        },
+        {
+          "sentence": "**Nộp hồ sơ**: Hồ sơ được nộp tại cơ quan có thẩm quyền, thường là Sở Kế hoạch và Đầu tư hoặc cơ quan nhà nước có thẩm quyền khác.",
+          "entailment": 0.137,
+          "neutral": 0.671,
+          "contradiction": 0.191,
+          "passed": false
+        },
+        {
+          "sentence": "**Xem xét hồ sơ**: Cơ quan có thẩm quyền sẽ xem xét hồ sơ và có thể yêu cầu bổ sung, sửa đổi nếu cần thiết.",
+          "entailment": 0.163,
+          "neutral": 0.792,
+          "contradiction": 0.046,
+          "passed": false
+        },
+        {
+          "sentence": "**Cấp Giấy chứng nhận đăng ký doanh nghiệp**: Nếu hồ sơ hợp lệ, cơ quan có thẩm quyền sẽ cấp Giấy chứng nhận đăng ký doanh nghiệp cho công ty trách nhiệm hữu hạn một thành viên.",
+          "entailment": 0.22,
+          "neutral": 0.744,
+          "contradiction": 0.036,
+          "passed": false
+        },
+        {
+          "sentence": "**Thực hiện các nghĩa vụ sau khi thành lập**: Sau khi được cấp Giấy chứng nhận, công ty cần thực hiện các nghĩa vụ như đăng ký thuế, mở tài khoản ngân hàng, và các thủ tục khác theo quy định của pháp luật.",
+          "entailment": 0.506,
+          "neutral": 0.346,
+          "contradiction": 0.148,
+          "passed": true
+        },
+        {
+          "sentence": "Các bước cụ thể có thể thay đổi tùy theo quy định của từng địa phương và loại hình công ty, nhưng đây là quy trình chung theo quy định tại Nghị định về công ty trách nhiệm hữu hạn một thành viên (Nghị định số 50/2016/NĐ-CP).",
+          "entailment": 0.052,
+          "neutral": 0.922,
+          "contradiction": 0.026,
+          "passed": false
+        }
+      ],
+      "cove_claims": [
+        {
+          "text": "Thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên được quy định tại Nghị định liên quan đến điều kiện, trình tự, thủ tục thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu.",
+          "verification_q": "Nghị định nào quy định về thủ tục thành lập công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu?",
+          "supported": true,
+          "entailment": 0.447,
+          "neutral": 0.501,
+          "contradiction": 0.052
+        },
+        {
+          "text": "Hồ sơ cần bao gồm tờ trình đề nghị thành lập công ty trách nhiệm hữu hạn một thành viên, đề án thành lập công ty và các tài liệu khác theo quy định của pháp luật.",
+          "verification_q": "Hồ sơ cần bao gồm những tài liệu gì để thành lập công ty trách nhiệm hữu hạn một thành viên?",
+          "supported": false,
+          "entailment": 0.121,
+          "neutral": 0.863,
+          "contradiction": 0.016
+        },
+        {
+          "text": "Hồ sơ được nộp tại cơ quan có thẩm quyền, thường là Sở Kế hoạch và Đầu tư hoặc cơ quan nhà nước có thẩm quyền khác.",
+          "verification_q": "Hồ sơ thành lập công ty trách nhiệm hữu hạn một thành viên được nộp tại cơ quan nào?",
+          "supported": false,
+          "entailment": 0.245,
+          "neutral": 0.735,
+          "contradiction": 0.02
+        },
+        {
+          "text": "Nếu hồ sơ hợp lệ, cơ quan có thẩm quyền sẽ cấp Giấy chứng nhận đăng ký doanh nghiệp cho công ty trách nhiệm hữu hạn một thành viên.",
+          "verification_q": "Cơ quan có thẩm quyền sẽ làm gì nếu hồ sơ thành lập công ty trách nhiệm hữu hạn một thành viên hợp lệ?",
+          "supported": false,
+          "entailment": 0.141,
+          "neutral": 0.854,
+          "contradiction": 0.006
+        },
+        {
+          "text": "Sau khi được cấp Giấy chứng nhận, công ty cần thực hiện các nghĩa vụ như đăng ký thuế, mở tài khoản ngân hàng, và các thủ tục khác theo quy định của pháp luật.",
+          "verification_q": "Những nghĩa vụ nào công ty trách nhiệm hữu hạn một thành viên cần thực hiện sau khi được cấp Giấy chứng nhận đăng ký doanh nghiệp?",
+          "supported": false,
+          "entailment": 0.053,
+          "neutral": 0.914,
+          "contradiction": 0.033
+        }
+      ],
+      "sources": [
+        {
+          "doc_id": "32605",
+          "title": "Về thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu và công ty trách nhiệm hữu hạn một thành viên là công ty con của công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu",
+          "authority": "Chính phủ",
+          "issue_date": "13/11/2013",
+          "chunk_index": 10,
+          "excerpt": "n) Các quy định khác do cơ quan, tổ chức được giao thực hiện quyền, nghĩa vụ của chủ sở hữu công ty quyết định nhưng không được trái với quy định của pháp luật. \n \n \n 4. Trường hợp việc thành lập công"
+        },
+        {
+          "doc_id": "32605",
+          "title": "Về thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu và công ty trách nhiệm hữu hạn một thành viên là công ty con của công ty trách nhiệm hữu hạn một thành viên do Nhà nước làm chủ sở hữu",
+          "authority": "Chính phủ",
+          "issue_date": "13/11/2013",
+          "chunk_index": 1,
+          "excerpt": "Chương I \n \n \n NHỮNG QUY ĐỊNH CHUNG \n \n \n Điều 1. Phạm vi điều chỉnh \n \n \n Nghị định này quy định về điều kiện, trình tự, thủ tục thành lập, tổ chức lại, giải thể công ty trách nhiệm hữu hạn một thành"
+        },
+        {
+          "doc_id": "42772",
+          "title": "Về việc bổ sung lĩnh vực thực hiện theo cơ chế \"một cửa\" tại Sở Kế hoạch và Đầu tư tỉnh Bình Thuận",
+          "authority": "Ủy ban nhân dân tỉnh Bình Thuận",
+          "issue_date": "23/10/2007",
+          "chunk_index": 1,
+          "excerpt": "QUYẾT ĐỊNH: \n \n \n Điều 1. Nay bổ sung lĩnh vực thực hiện theo cơ chế “một cửa” tại Sở Kế hoạch và Đầu tư, bao gồm các nội dung sau: \n \n \n I. Các lĩnh vực được bổ sung thực hiện cơ chế “một cửa” tại Sở"
+        },
+        {
+          "doc_id": "169133",
+          "title": "Về chuyển đổi công ty nhà nước được thành lập và hoạt động theo Luật Doanh nghiệp nhà nước thành công ty trách nhiệm hữu hạn một thành viên tổ chức và hoạt động theo quy định tại Luật Doanh nghiệp",
+          "authority": "Chính phủ",
+          "issue_date": "16/07/2024",
+          "chunk_index": 43,
+          "excerpt": "Theo đề nghị của [6] ……………………………………………………………........... \n \n \n QUYẾT ĐỊNH: \n \n \n Điều 1. Chuyển đổi ......... [7] thành công ty trách nhiệm hữu hạn một thành viên tổ chức và hoạt động theo quy định tại"
+        },
+        {
+          "doc_id": "97396",
+          "title": "Về thủ tục thành lập các xí nghiệp, công ty tư nhân sản xuất công nghiệp, dịch vụ công nghiệp, xây dựng, vận tải, nông lâm ngư nghiệp và kinh doanh thương mại, dịch vụ.",
+          "authority": "UBND thành phố Hồ Chí Minh",
+          "issue_date": "26/10/1989",
+          "chunk_index": 4,
+          "excerpt": "- Theo đề nghị của đồng chí Giám đốc Sở Công nghiệp, Trưởng ban Cải tạo công thương nghiệp thành phố, Giám đốc Sở Tư pháp, \n \n \n QUYẾT ĐỊNH \n \n \n Điều 1.- \n \n \n 1/Tư nhân xin thành lập xí nghiệp, công"
+        }
+      ],
+      "trace": [
+        {
+          "icon": "🧠",
+          "label": "Query understanding",
+          "detail": "intent=`factual` | entities=[thành lập công ty trách nhiệm hữu hạn, thủ tục] | rewritten: \"Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước nào?\"",
+          "latency_ms": 1241.0
+        },
+        {
+          "icon": "🤔",
+          "label": "Classify intent",
+          "detail": "`factual`",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "➡️",
+          "label": "Route",
+          "detail": "hybrid_search → reranker (factual)",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "📖",
+          "label": "BM25 search",
+          "detail": "10 candidates (keyword)",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "🔍",
+          "label": "Dense search",
+          "detail": "10 candidates (semantic)",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "🔀",
+          "label": "RRF fusion",
+          "detail": "17 unique candidates → top 10 docs",
+          "latency_ms": 0.0
+        },
+        {
+          "icon": "📊",
+          "label": "CrossEncoder reranker",
+          "detail": "10 candidates → top 5 docs",
+          "latency_ms": 436.7
+        },
+        {
+          "icon": "📄",
+          "label": "Parent-doc expansion",
+          "detail": "2/5 chunks expanded to Điều-level (5 unique articles in context)",
+          "latency_ms": 0.3
+        },
+        {
+          "icon": "✍️",
+          "label": "Generate answer",
+          "detail": "5 docs in context",
+          "latency_ms": 4736.9
+        },
+        {
+          "icon": "🔎",
+          "label": "Chain-of-Verification",
+          "detail": "✏️ revised (4/5 unverified)",
+          "latency_ms": 9791.9
+        },
+        {
+          "icon": "🔍",
+          "label": "Faithfulness check",
+          "detail": "score=55% | ✅ passed | 5 sentence(s) flagged",
+          "latency_ms": 285.9
+        }
+      ],
+      "analysis": {
+        "intent": "factual",
+        "entities": [
+          "thành lập công ty trách nhiệm hữu hạn",
+          "thủ tục"
+        ],
+        "citations": [],
+        "temporal": null,
+        "rewritten_query": "Thủ tục thành lập công ty trách nhiệm hữu hạn bao gồm những bước nào?"
+      }
+    }
+  }
+}

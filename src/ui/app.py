@@ -5,6 +5,9 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(__file__))
 
+import html
+import math
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -236,7 +239,11 @@ def _format_faithfulness_xai(result: dict) -> str:
         pct_e = max(1, int(ent * 100))
         pct_n = max(1, int(neu * 100))
         pct_c = max(1, int(con * 100))
-        sent_display = (sent[:200] + "…") if len(sent) > 200 else sent
+        # Escape user/LLM-generated text before embedding in raw HTML — Vietnamese
+        # legal text frequently contains '&', '<', '>', quotes (citation marks,
+        # OCR artefacts) which would otherwise break the DOM and blank the panel.
+        sent_raw     = (sent[:200] + "…") if len(sent) > 200 else sent
+        sent_display = html.escape(sent_raw)
 
         cards += f"""
         <div style="margin:5px 0;padding:10px 13px;background:{bg};
@@ -333,30 +340,37 @@ def _format_docs_xai(result: dict) -> str:
 
     cards = ""
     for i, s in enumerate(sources):
-        doc_id    = s.get("doc_id", "")
-        title     = s.get("title", doc_id)
-        authority = s.get("authority", "")
-        issued    = s.get("issue_date", "")
-        excerpt   = s.get("excerpt", "")
+        # Escape every user/LLM/OCR-derived string before interpolating into raw
+        # HTML — Vietnamese legal text often contains '&', '<', '>', quotes that
+        # would otherwise break the DOM and render the whole panel blank/"crashed".
+        doc_id    = html.escape(str(s.get("doc_id", "")))
+        title_raw = s.get("title") or s.get("doc_id", "")
+        title     = html.escape((title_raw[:80] + "…") if len(title_raw) > 80 else title_raw)
+        authority = html.escape(s.get("authority", ""))
+        issued    = html.escape(s.get("issue_date", ""))
+        excerpt_raw = s.get("excerpt", "")
+        excerpt_display = html.escape(
+            (excerpt_raw[:300] + "…") if len(excerpt_raw) > 300 else excerpt_raw
+        )
 
         # Check if any CoVe claim mentions this doc_id in its evidence
+        raw_doc_id = s.get("doc_id", "")
         related = [
             c for c in claims
-            if doc_id and doc_id in str(c.get("verification_q", ""))
+            if raw_doc_id and raw_doc_id in str(c.get("verification_q", ""))
         ]
         claim_badges = ""
         if related:
             for c in related[:3]:
-                sup = c.get("supported", False)
+                sup  = c.get("supported", False)
                 icon = "✅" if sup else "❌"
-                txt = c.get("text", "")[:40]
+                txt  = html.escape(c.get("text", "")[:40])
                 claim_badges += (
                     f"<span style='font-size:0.72em;padding:2px 6px;margin:2px;"
                     f"background:#1e293b;border-radius:3px;color:#94a3b8'>{icon} {txt}…</span>"
                 )
 
         meta = "  ·  ".join(filter(None, [authority, issued]))
-        excerpt_display = (excerpt[:300] + "…") if len(excerpt) > 300 else excerpt
 
         cards += f"""
         <div style="margin:7px 0;padding:11px 14px;background:#1e293b;
@@ -368,7 +382,7 @@ def _format_docs_xai(result: dict) -> str:
             <span style="color:#94a3b8;font-size:0.78em">{meta}</span>
           </div>
           <div style="color:#cbd5e1;font-size:0.82em;margin-bottom:5px;font-style:italic">
-            {(title[:80] + '…') if len(title) > 80 else title}
+            {title}
           </div>
           <div style="color:#e2e8f0;font-size:0.82em;line-height:1.5;margin-bottom:6px">
             {excerpt_display}
@@ -459,57 +473,267 @@ def do_query(question: str, strategy: str, k: int):
     return answer, sources_df, info, trace_md, analysis_md, faith_html, cove_df, docs_html
 
 
-def do_benchmark(strategies: list[str], sample_n: int, recall_k: int, ndcg_k: int):
-    if not strategies:
-        return "Select at least one strategy.", None, None
+# ---------------------------------------------------------------------------
+# Benchmark chart helpers
+# ---------------------------------------------------------------------------
 
-    result = api_benchmark(strategies, int(sample_n), int(recall_k), int(ndcg_k))
+_DARK_BG  = "#0f172a"
+_PANEL_BG = "#1e293b"
+_GRID_CLR = "#334155"
+_TXT_CLR  = "#e2e8f0"
+_SUB_CLR  = "#94a3b8"
 
-    if "error" in result:
-        return f"❌ Error: {result['error']}", None, None
+_METRIC_STYLE: dict[str, tuple[str, str]] = {
+    # metric key          label       bar colour
+    "recall":    ("Recall@k",       "#22c55e"),
+    "ndcg":      ("nDCG@k",         "#60a5fa"),
+    "mrr":       ("MRR@k",          "#c084fc"),
+    "precision": ("Precision@k",    "#f472b6"),
+    "map":       ("MAP",            "#fbbf24"),
+    "latency":   ("Latency (ms)",   "#f97316"),
+    "faith_nli": ("Faithfulness NLI","#34d399"),
+}
 
-    results: dict = result["results"]
 
-    rows = []
-    for strat, metrics in results.items():
-        rows.append({"strategy": strat, **{k: round(v, 4) for k, v in metrics.items()}})
-    df = pd.DataFrame(rows)
+def _apply_dark(ax: plt.Axes) -> None:
+    """Apply dark-mode styling to a single Axes."""
+    ax.set_facecolor(_PANEL_BG)
+    for spine in ax.spines.values():
+        spine.set_color(_GRID_CLR)
+    ax.tick_params(colors=_SUB_CLR, labelsize=8)
+    ax.xaxis.label.set_color(_SUB_CLR)
+    ax.yaxis.label.set_color(_SUB_CLR)
+    ax.title.set_color(_TXT_CLR)
+    ax.grid(axis="y", color=_GRID_CLR, linewidth=0.5, linestyle="--")
 
-    recall_key      = f"recall@{recall_k}"
-    ndcg_key        = f"ndcg@{ndcg_k}"
-    metrics_to_plot = [m for m in [recall_key, ndcg_key, "avg_latency_ms"] if m in df.columns]
 
-    fig, axes = plt.subplots(1, len(metrics_to_plot), figsize=(5 * len(metrics_to_plot), 4))
-    if len(metrics_to_plot) == 1:
+def _make_bar_charts(df: pd.DataFrame, recall_k: int, ndcg_k: int) -> plt.Figure:
+    """
+    Grouped bar chart for all IR metrics + latency.
+    New metrics (MRR, MAP, P@k, faithfulness_nli) appear automatically if present.
+    """
+    recall_key = f"recall@{recall_k}"
+    ndcg_key   = f"ndcg@{ndcg_k}"
+    mrr_key    = f"mrr@{ndcg_k}"
+    prec_key   = f"precision@{recall_k}"
+
+    candidate_plots = [
+        (recall_key,             "recall"),
+        (ndcg_key,               "ndcg"),
+        (mrr_key,                "mrr"),
+        (prec_key,               "precision"),
+        ("map",                  "map"),
+        ("avg_faithfulness_nli", "faith_nli"),
+        ("avg_latency_ms",       "latency"),
+    ]
+    plots = [(col, style_key) for col, style_key in candidate_plots if col in df.columns]
+    if not plots:
+        empty = plt.figure()
+        plt.close(empty)
+        return empty
+
+    n        = len(plots)
+    fig, axes = plt.subplots(1, n, figsize=(4.2 * n, 4.2))
+    fig.patch.set_facecolor(_DARK_BG)
+    if n == 1:
         axes = [axes]
 
     strat_list = df["strategy"].tolist()
-    colors     = [STRATEGY_COLORS.get(s, "#888888") for s in strat_list]
+    colors     = [STRATEGY_COLORS.get(s, "#64748b") for s in strat_list]
+    x_pos      = range(len(strat_list))
 
-    for ax, metric in zip(axes, metrics_to_plot):
-        values = df[metric].tolist()
-        bars   = ax.bar(strat_list, values, color=colors)
-        ax.set_title(metric, fontsize=11)
-        ceiling = max(values) * 1.25 if max(values) > 0 else 1
+    for ax, (col, style_key) in zip(axes, plots):
+        _apply_dark(ax)
+        label, bar_color = _METRIC_STYLE.get(style_key, (col, "#64748b"))
+        # Use per-strategy colours for all except latency
+        bar_colors = colors if style_key != "latency" else [bar_color] * len(strat_list)
+
+        values = [float(df.loc[df["strategy"] == s, col].iloc[0])
+                  if s in df["strategy"].values else 0.0
+                  for s in strat_list]
+        bars = ax.bar(x_pos, values, color=bar_colors, width=0.6, zorder=2)
+        ax.set_xticks(x_pos)
+        ax.set_xticklabels(strat_list, rotation=30, ha="right", fontsize=8)
+        ax.set_title(label, fontsize=9, pad=7)
+        ceiling = max(values) * 1.25 if max(values) > 0 else 1.0
         ax.set_ylim(0, ceiling)
-        ax.tick_params(axis="x", rotation=20)
-        offset = max(values) * 0.02 if max(values) > 0 else 0.01
+        offset = max(values) * 0.025 if max(values) > 0 else 0.01
         for bar, val in zip(bars, values):
+            fmt = f"{val:.0f}" if style_key == "latency" else f"{val:.3f}"
             ax.text(
                 bar.get_x() + bar.get_width() / 2,
                 bar.get_height() + offset,
-                f"{val:.3f}",
-                ha="center", va="bottom", fontsize=9,
+                fmt, ha="center", va="bottom", fontsize=7, color=_TXT_CLR,
             )
 
     fig.suptitle(
-        "RAG Strategy Comparison — Vietnamese Legal Documents",
-        fontsize=12, fontweight="bold",
+        "RAG Strategy Benchmark — Vietnamese Legal Documents",
+        fontsize=11, color=_TXT_CLR, fontweight="bold", y=1.01,
     )
     plt.tight_layout()
+    # Detach from pyplot's global figure registry — gr.Plot serialises the
+    # Figure object directly, so it stays usable after close(). Without this,
+    # every benchmark run leaks a figure (matplotlib warns past 20 open figures
+    # and the Gradio process gets progressively slower / heavier on memory).
+    plt.close(fig)
+    return fig
 
-    csv_note = f"✅ Results saved → {result.get('csv_path', 'results/')}"
-    return csv_note, df, fig
+
+def _make_radar_chart(df: pd.DataFrame, recall_k: int, ndcg_k: int) -> plt.Figure | None:
+    """
+    Spider / radar chart comparing strategies on up to 5 normalised axes:
+      Recall@k · nDCG@k · MRR@k · MAP · Speed (1 – normalised latency)
+
+    All axes are [0, 1]; latency is inverted so higher = faster.
+    Returns None if fewer than 3 axes are available (can't draw a meaningful spider).
+    """
+    recall_key = f"recall@{recall_k}"
+    ndcg_key   = f"ndcg@{ndcg_k}"
+    mrr_key    = f"mrr@{ndcg_k}"
+
+    # Base metrics (already 0-1)
+    radar_cols   = [(c, c) for c in [recall_key, ndcg_key, mrr_key, "map"]
+                    if c in df.columns]
+    radar_labels = [c for c, _ in radar_cols]
+
+    # Invert latency so the axis means "speed"
+    work_df = df.copy()
+    if "avg_latency_ms" in df.columns:
+        max_lat = work_df["avg_latency_ms"].max()
+        if max_lat > 0:
+            work_df["speed"] = 1.0 - (work_df["avg_latency_ms"] / max_lat)
+            radar_cols.append(("speed", "speed"))
+            radar_labels.append("Speed")
+
+    if len(radar_cols) < 3:
+        return None   # not enough axes for a useful radar
+
+    N      = len(radar_cols)
+    angles = [n / N * 2 * math.pi for n in range(N)]
+    angles += angles[:1]           # close the polygon
+
+    fig, ax = plt.subplots(figsize=(5.2, 5.2), subplot_kw=dict(projection="polar"))
+    fig.patch.set_facecolor(_DARK_BG)
+    ax.set_facecolor(_PANEL_BG)
+    ax.spines["polar"].set_color(_GRID_CLR)
+    ax.grid(color=_GRID_CLR, linestyle="-", linewidth=0.5)
+    ax.set_yticks([0.25, 0.5, 0.75, 1.0])
+    ax.set_yticklabels(["0.25", "0.50", "0.75", "1.0"],
+                       size=6, color="#475569")
+    ax.set_ylim(0, 1)
+
+    ax.set_xticks(angles[:-1])
+    ax.set_xticklabels(
+        [lbl.replace("@", "@\n") for lbl in radar_labels],
+        size=8, color=_SUB_CLR,
+    )
+
+    strategies = work_df["strategy"].tolist()
+    for strat in strategies:
+        row    = work_df[work_df["strategy"] == strat].iloc[0]
+        values = [float(row.get(col, 0.0)) for col, _ in radar_cols]
+        values += values[:1]
+        color  = STRATEGY_COLORS.get(strat, "#64748b")
+        ax.plot(angles, values, "o-", linewidth=2, color=color,
+                label=strat, markersize=4, zorder=3)
+        ax.fill(angles, values, alpha=0.07, color=color, zorder=2)
+
+    ax.set_title("Multi-metric Comparison", size=10,
+                 color=_TXT_CLR, pad=18)
+    ax.legend(
+        loc="upper right", bbox_to_anchor=(1.42, 1.15),
+        labelcolor=_TXT_CLR, facecolor=_PANEL_BG,
+        edgecolor=_GRID_CLR, fontsize=8,
+    )
+    plt.tight_layout()
+    plt.close(fig)   # see note in _make_bar_charts — prevents figure-registry leak
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# Benchmark callback
+# ---------------------------------------------------------------------------
+
+_EMPTY_TYPE_DF = pd.DataFrame(
+    columns=["strategy", "query_type",
+             "recall@k", "ndcg@k", "mrr@k", "precision@k", "map"]
+)
+
+
+def do_benchmark(
+    strategies:   list[str],
+    sample_n:     int,
+    recall_k:     int,
+    ndcg_k:       int,
+    use_ragas:    bool,
+    per_type:     bool,
+    check_faith:  bool,
+):
+    """
+    Returns 5 outputs:
+      bench_status, bench_table, bench_type_table, bench_bar_chart, bench_radar_chart
+    """
+    _EMPTY = ("Select at least one strategy.", None, _EMPTY_TYPE_DF, None, None)
+    if not strategies:
+        return _EMPTY
+
+    result = api_benchmark(
+        strategies,
+        int(sample_n), int(recall_k), int(ndcg_k),
+        use_ragas          = use_ragas,
+        per_type_breakdown = per_type,
+        check_faithfulness = check_faith,
+    )
+
+    if "error" in result:
+        return f"❌ Error: {result['error']}", None, _EMPTY_TYPE_DF, None, None
+
+    results: dict          = result["results"]
+    per_type_results: dict = result.get("per_type_results", {})
+
+    # ── Main metrics table ────────────────────────────────────────────────────
+    rows = []
+    for strat, metrics in results.items():
+        rows.append({"strategy": strat,
+                     **{k: round(v, 4) for k, v in metrics.items()
+                        if not k.startswith("_")}})
+    df = pd.DataFrame(rows)
+
+    # ── Per-query-type table ──────────────────────────────────────────────────
+    type_rows = []
+    if per_type and per_type_results:
+        for strat, type_map in per_type_results.items():
+            for qtype, m in type_map.items():
+                recall_key = f"recall@{recall_k}"
+                ndcg_key   = f"ndcg@{ndcg_k}"
+                mrr_key    = f"mrr@{ndcg_k}"
+                type_rows.append({
+                    "strategy":      strat,
+                    "query_type":    qtype,
+                    "recall@k":      round(m.get(recall_key, 0), 4),
+                    "ndcg@k":        round(m.get(ndcg_key, 0), 4),
+                    "mrr@k":         round(m.get(mrr_key, 0), 4),
+                    "precision@k":   round(m.get(f"precision@{recall_k}", 0), 4),
+                    "map":           round(m.get("map", 0), 4),
+                })
+    type_df = pd.DataFrame(type_rows) if type_rows else _EMPTY_TYPE_DF
+
+    # ── Charts ────────────────────────────────────────────────────────────────
+    bar_chart   = _make_bar_charts(df, recall_k, ndcg_k)
+    radar_chart = _make_radar_chart(df, recall_k, ndcg_k)
+
+    n_queries = int(sample_n) if sample_n > 0 else "all"
+    extras = []
+    if use_ragas:   extras.append("RAGAS")
+    if check_faith: extras.append("NLI-faithfulness")
+    if per_type:    extras.append("per-type breakdown")
+    extra_str = "  ·  ".join(extras) if extras else ""
+    csv_note = (
+        f"✅ {len(strategies)} strategies  ·  {n_queries} queries"
+        + (f"  ·  {extra_str}" if extra_str else "")
+        + f"  →  saved: {result.get('csv_path', 'results/')}"
+    )
+    return csv_note, df, type_df, bar_chart, radar_chart
 
 
 # ---------------------------------------------------------------------------
@@ -535,7 +759,7 @@ _XAI_PLACEHOLDER = (
     "Run a query to see the explainability panel.</div>"
 )
 
-with gr.Blocks(title="AIO Agentic RAG", theme=green_theme) as demo:
+with gr.Blocks(title="AIO Agentic RAG") as demo:
 
     gr.Markdown(
         "# 🇻🇳 AIO Agentic RAG\n"
@@ -586,50 +810,51 @@ with gr.Blocks(title="AIO Agentic RAG", theme=green_theme) as demo:
                     wrap        = True,
                 )
 
-            # Right: tabbed panels — Trace | Analysis | XAI
+            # Right: stacked panels — Execution Trace, Query Analysis, CoVe
+            # Claim Analysis & Document Explanation, Faithfulness XAI — all
+            # rendered open/visible at once (no Tabs/Accordion clicks needed).
             with gr.Column(scale=2):
-                with gr.Tabs():
-                    with gr.Tab("Execution Trace"):
-                        trace_box = gr.Markdown(
-                            value   = "*Run a query to see the execution flow here.*",
-                            elem_id = "trace-panel",
-                        )
-                    with gr.Tab("Query Analysis"):
-                        analysis_box = gr.Markdown(
-                            value   = "*Run a query to see how it was interpreted.*",
-                            elem_id = "analysis-panel",
-                        )
-                    with gr.Tab("🔍 Faithfulness XAI"):
-                        gr.Markdown(
-                            "**Why is the faithfulness score high or low?**  \n"
-                            "Each sentence in the answer is checked against the retrieved documents "
-                            "using an NLI cross-encoder (mDeBERTa-v3-XNLI).  \n"
-                            "Green = entailed · Amber = no evidence · Red = contradicts docs"
-                        )
-                        faith_xai = gr.HTML(value=_XAI_PLACEHOLDER)
+                gr.Markdown("#### 🛤️ Execution Trace")
+                trace_box = gr.Markdown(
+                    value   = "*Run a query to see the execution flow here.*",
+                    elem_id = "trace-panel",
+                )
 
-        # ── XAI accordion — CoVe claims + retrieved doc cards ─────────────────
-        with gr.Accordion("🔬 CoVe Claim Analysis & Document Explanation", open=False):
-            gr.Markdown(
-                "**Chain-of-Verification** extracts factual claims from the generated answer "
-                "and checks each against the retrieved evidence using BM25 ranking + NLI.  \n"
-                "- ✅ **Supported** — entailment ≥ 0.40  \n"
-                "- ⚠️ **No evidence** — high neutral score (claim not found in docs)  \n"
-                "- ❌ **Contradicted** — high contradiction score (claim conflicts with docs)"
-            )
+                gr.Markdown("#### 🧭 Query Analysis")
+                analysis_box = gr.Markdown(
+                    value   = "*Run a query to see how it was interpreted.*",
+                    elem_id = "analysis-panel",
+                )
 
-            with gr.Row():
-                with gr.Column(scale=3):
-                    gr.Markdown("#### Claims verified by CoVe")
-                    cove_xai = gr.DataFrame(
-                        value       = _EMPTY_COVE_DF,
-                        label       = "CoVe Claim Breakdown",
-                        interactive = False,
-                        wrap        = True,
-                    )
-                with gr.Column(scale=2):
-                    gr.Markdown("#### Retrieved document details")
-                    docs_xai = gr.HTML(value=_XAI_PLACEHOLDER)
+                gr.Markdown("#### 🔬 CoVe Claim Analysis & Document Explanation")
+                gr.Markdown(
+                    "**Chain-of-Verification** extracts factual claims from the generated answer "
+                    "and checks each against the retrieved evidence using BM25 ranking + NLI.  \n"
+                    "- ✅ **Supported** — entailment ≥ 0.40  \n"
+                    "- ⚠️ **No evidence** — high neutral score (claim not found in docs)  \n"
+                    "- ❌ **Contradicted** — high contradiction score (claim conflicts with docs)"
+                )
+                with gr.Row():
+                    with gr.Column(scale=3):
+                        gr.Markdown("##### Claims verified by CoVe")
+                        cove_xai = gr.DataFrame(
+                            value       = _EMPTY_COVE_DF,
+                            label       = "CoVe Claim Breakdown",
+                            interactive = False,
+                            wrap        = True,
+                        )
+                    with gr.Column(scale=2):
+                        gr.Markdown("##### Retrieved document details")
+                        docs_xai = gr.HTML(value=_XAI_PLACEHOLDER)
+
+                gr.Markdown("#### 🔍 Faithfulness XAI")
+                gr.Markdown(
+                    "**Why is the faithfulness score high or low?**  \n"
+                    "Each sentence in the answer is checked against the retrieved documents "
+                    "using an NLI cross-encoder (mDeBERTa-v3-XNLI).  \n"
+                    "Green = entailed · Amber = no evidence · Red = contradicts docs"
+                )
+                faith_xai = gr.HTML(value=_XAI_PLACEHOLDER)
 
         # ── Example questions ─────────────────────────────────────────────────
         gr.Examples(
@@ -673,32 +898,96 @@ with gr.Blocks(title="AIO Agentic RAG", theme=green_theme) as demo:
     # ── Benchmark tab ─────────────────────────────────────────────────────────
     with gr.Tab("Benchmark"):
         gr.Markdown(
-            "Compare strategies on the gold evaluation set.  "
-            "**PPR** vs **graph** is the RQ4 experiment."
+            "## 📊 RAG Strategy Benchmark\n"
+            "Evaluate all 6 retrieval strategies on the gold evaluation set.  \n"
+            "**PPR** vs **graph** is the **RQ4** experiment (Personalized PageRank vs. BFS).  \n"
+            "> ⚠️ **Note:** IR metrics (Recall, nDCG, MRR, MAP) require `expected_doc_ids` in the "
+            "gold set. The built-in sample set has empty IDs — scores will be **0.0** until you "
+            "populate `data/gold_set.json` with real doc IDs."
         )
 
+        # ── Controls ─────────────────────────────────────────────────────────
         strategies_chk = gr.CheckboxGroup(
             choices = STRATEGIES,
             value   = ["naive", "hybrid", "reranker", "graph", "ppr", "agentic"],
-            label   = "Strategies to run",
+            label   = "Strategies to evaluate",
         )
-        with gr.Row():
-            sample_n_in = gr.Number(
-                value=8, label="Sample N  (0 = all gold queries)",
-                precision=0, minimum=0,
-            )
-            recall_k_in = gr.Number(value=5,  label="recall @ k", precision=0, minimum=1)
-            ndcg_k_in   = gr.Number(value=10, label="nDCG @ k",   precision=0, minimum=1)
 
-        run_btn      = gr.Button("Run Benchmark", variant="primary")
-        bench_status = gr.Textbox(label="Status", interactive=False, max_lines=1)
-        bench_table  = gr.DataFrame(label="Results", interactive=False)
-        bench_chart  = gr.Plot(label="Comparison Chart")
+        with gr.Row():
+            sample_n_in = gr.Slider(
+                minimum=0, maximum=50, value=8, step=1,
+                label="Sample N  (0 = all gold queries)",
+            )
+            recall_k_in = gr.Number(value=5,  label="Recall @ k", precision=0, minimum=1)
+            ndcg_k_in   = gr.Number(value=10, label="nDCG / MRR @ k", precision=0, minimum=1)
+
+        with gr.Row():
+            use_ragas_in   = gr.Checkbox(
+                value=False, label="🧪 RAGAS  (generates LLM answers — slow)",
+            )
+            per_type_in    = gr.Checkbox(
+                value=False, label="📂 Per-type breakdown  (factual / multi_hop / temporal / reasoning)",
+            )
+            check_faith_in = gr.Checkbox(
+                value=False, label="🔍 NLI Faithfulness  (runs mDeBERTa on generated answers — slow)",
+            )
+
+        run_btn      = gr.Button("▶ Run Benchmark", variant="primary", size="lg")
+        bench_status = gr.Textbox(label="Status", interactive=False, max_lines=2)
+
+        # ── Results ──────────────────────────────────────────────────────────
+        with gr.Row():
+            with gr.Column(scale=3):
+                gr.Markdown("#### Overall Metrics")
+                bench_table = gr.DataFrame(
+                    label="Strategy × Metric",
+                    interactive=False,
+                    wrap=True,
+                )
+            with gr.Column(scale=2):
+                gr.Markdown("#### Multi-metric Radar")
+                bench_radar = gr.Plot(label="Radar Chart")
+
+        with gr.Row():
+            bench_bar = gr.Plot(label="Per-metric Bar Charts")
+
+        with gr.Accordion("📂 Per-Query-Type Breakdown", open=False):
+            gr.Markdown(
+                "Average metrics broken down by query intent category.  \n"
+                "Requires **Per-type breakdown** checkbox above to be enabled."
+            )
+            bench_type_table = gr.DataFrame(
+                value       = _EMPTY_TYPE_DF,
+                label       = "Strategy × Query Type",
+                interactive = False,
+                wrap        = True,
+            )
+
+        # ── Metric Reference ─────────────────────────────────────────────────
+        with gr.Accordion("📖 Metric Reference", open=False):
+            gr.Markdown("""
+| Metric | Definition | Best for |
+|--------|-----------|----------|
+| **Recall@k** | Fraction of gold docs found in top-k | Coverage — are relevant docs retrieved at all? |
+| **nDCG@k** | Rank-weighted relevance (normalised) | Ranking quality — are relevant docs near the top? |
+| **MRR@k** | 1 / rank of the first relevant doc | Single-answer queries — how fast do we hit anything? |
+| **Precision@k** | Fraction of top-k that are relevant | Precision — how noisy is the result list? |
+| **MAP** | Mean Average Precision (full ranking) | Comprehensive ranking quality across all relevant docs |
+| **Faithfulness NLI** | NLI entailment rate of generated answer | Answer grounding — does the model stick to retrieved docs? |
+| **RAGAS faithfulness** | LLM-judged answer faithfulness | Semantic faithfulness (requires OpenAI key) |
+| **avg_latency_ms** | Wall-clock retrieval + generation time | Efficiency / production suitability |
+
+**Graph vs PPR (RQ4):**
+- `graph` does 2-hop BFS — good for explicit amendment chains
+- `ppr` uses Personalized PageRank — better for hub-and-spoke citation patterns
+- Compare their `recall@k` and `ndcg@k` to answer: *which graph traversal is better for Vietnamese legal multi-hop questions?*
+""")
 
         run_btn.click(
             fn      = do_benchmark,
-            inputs  = [strategies_chk, sample_n_in, recall_k_in, ndcg_k_in],
-            outputs = [bench_status, bench_table, bench_chart],
+            inputs  = [strategies_chk, sample_n_in, recall_k_in, ndcg_k_in,
+                       use_ragas_in, per_type_in, check_faith_in],
+            outputs = [bench_status, bench_table, bench_type_table, bench_bar, bench_radar],
         )
 
     # ── Strategy Guide tab ────────────────────────────────────────────────────
@@ -733,4 +1022,4 @@ with gr.Blocks(title="AIO Agentic RAG", theme=green_theme) as demo:
 
 
 if __name__ == "__main__":
-    demo.launch(server_name="0.0.0.0", server_port=7860, show_error=True)
+    demo.launch(server_name="0.0.0.0", server_port=7860, show_error=True, theme=green_theme)

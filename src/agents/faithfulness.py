@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 # ---------------------------------------------------------------------------
 
 _DEFAULT_MODEL      = "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7"
-_SENTENCE_THRESHOLD = 0.40   # NLI entailment prob for one sentence to "pass"
+_SENTENCE_THRESHOLD = 0.30   # NLI entailment prob for one sentence to "pass"
                               # (was 0.50 — the primary over-rejection cause;
                               # mDeBERTa on Vietnamese legal reasoning sentences
                               # typically scores 0.35–0.55 for correct claims)

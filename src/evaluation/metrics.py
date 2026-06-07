@@ -41,6 +41,32 @@ def average_precision(retrieved_ids: list[str], relevant_ids: list[str]) -> floa
     return total / len(relevant_ids)
 
 
+def mrr_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int = 10) -> float:
+    """Mean Reciprocal Rank — reciprocal of the rank of the first relevant doc in top-k.
+    Rewards strategies that put *a* relevant document near the top of the ranking,
+    even if total recall is low.  Complement to nDCG (which rewards full coverage).
+    """
+    if not relevant_ids:
+        return 0.0
+    relevant_set = set(relevant_ids)
+    for rank, doc_id in enumerate(retrieved_ids[:k], 1):
+        if doc_id in relevant_set:
+            return 1.0 / rank
+    return 0.0
+
+
+def precision_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int = 5) -> float:
+    """Fraction of the top-k retrieved documents that are relevant.
+    Unlike Recall@k, this penalises returning too many irrelevant docs.
+    """
+    if not relevant_ids or k == 0:
+        return 0.0
+    top_k = retrieved_ids[:k]
+    relevant_set = set(relevant_ids)
+    hits = sum(1 for doc_id in top_k if doc_id in relevant_set)
+    return hits / k
+
+
 def aggregate_metrics(per_query: list[dict[str, float]]) -> dict[str, float]:
     """Average per-query metric dicts into a single summary dict."""
     if not per_query:

@@ -13,7 +13,7 @@ def main():
     parser = argparse.ArgumentParser(description="Run RAG strategy benchmarks")
     parser.add_argument(
         "--strategy",
-        choices=["naive", "hybrid", "reranker", "graph", "agentic", "all"],
+        choices=["naive", "hybrid", "reranker", "graph", "ppr", "agentic", "all"],
         default="all",
         help="Which strategy to benchmark",
     )
@@ -24,6 +24,16 @@ def main():
         "--ragas",
         action="store_true",
         help="Generate LLM answers and run RAGAS metrics (faithfulness, relevancy, context precision)",
+    )
+    parser.add_argument(
+        "--per-type",
+        action="store_true",
+        help="Break metrics down by query_type (factual/multi_hop/temporal/reasoning)",
+    )
+    parser.add_argument(
+        "--check-faithfulness",
+        action="store_true",
+        help="Generate LLM answers and run the custom NLI faithfulness gate (mDeBERTa)",
     )
     args = parser.parse_args()
 
@@ -38,6 +48,8 @@ def main():
         ndcg_k=args.ndcg_k,
         sample_n=n,
         use_ragas=args.ragas,
+        per_type_breakdown=args.per_type,
+        check_faithfulness=args.check_faithfulness,
     )
 
 

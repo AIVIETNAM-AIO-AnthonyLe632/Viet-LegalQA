@@ -76,19 +76,25 @@ def query(question: str, strategy: str, k: int) -> dict:
 
 
 def run_benchmark(
-    strategies: list[str],
-    sample_n: int,
-    recall_k: int,
-    ndcg_k: int,
+    strategies:         list[str],
+    sample_n:           int,
+    recall_k:           int,
+    ndcg_k:             int,
+    use_ragas:          bool = False,
+    per_type_breakdown: bool = False,
+    check_faithfulness: bool = False,
 ) -> dict:
     try:
         r = requests.post(
             f"{BASE_URL}/benchmark",
             json={
-                "strategies": strategies,
-                "sample_n": sample_n,
-                "recall_k": recall_k,
-                "ndcg_k": ndcg_k,
+                "strategies":          strategies,
+                "sample_n":            sample_n,
+                "recall_k":            recall_k,
+                "ndcg_k":              ndcg_k,
+                "use_ragas":           use_ragas,
+                "per_type_breakdown":  per_type_breakdown,
+                "check_faithfulness":  check_faithfulness,
             },
             timeout=600,
         )

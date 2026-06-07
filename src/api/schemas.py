@@ -83,7 +83,7 @@ class QueryResponse(BaseModel):
 
 class BenchmarkRequest(BaseModel):
     strategies: list[Strategy] = Field(
-        default=["naive", "hybrid", "reranker", "graph"],
+        default=["naive", "hybrid", "reranker", "graph", "ppr", "agentic"],
         description="Strategies to compare",
     )
     sample_n: int = Field(0, ge=0, description="Gold queries to use (0 = all)")
@@ -93,11 +93,21 @@ class BenchmarkRequest(BaseModel):
         False,
         description="Generate LLM answers and run RAGAS metrics (faithfulness, relevancy, context precision)",
     )
+    per_type_breakdown: bool = Field(
+        False,
+        description="Compute separate metric averages per query_type (factual/multi_hop/temporal/reasoning)",
+    )
+    check_faithfulness: bool = Field(
+        False,
+        description="Run custom NLI faithfulness gate (mDeBERTa) on generated answers — requires LLM calls",
+    )
 
 
 class BenchmarkResponse(BaseModel):
     results: dict[str, dict[str, Any]]
     csv_path: str
+    # strategy → query_type → {metric: value} (empty unless per_type_breakdown=True)
+    per_type_results: dict[str, dict[str, dict[str, float]]] = {}
 
 
 class HealthResponse(BaseModel):
