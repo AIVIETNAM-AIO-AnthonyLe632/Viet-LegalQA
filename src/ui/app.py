@@ -107,30 +107,32 @@ def _format_analysis(analysis: dict | None) -> str:
 
 
 def _format_info(result: dict) -> str:
-    """One-line status bar: latency + quality signals."""
+    """One-line status bar: latency + the gate decision + quality signals."""
     parts: list[str] = [
         f"⏱ {result['latency_ms']:.0f} ms",
         f"strategy: **{result['strategy']}**",
         f"{len(result.get('sources', []))} sources",
     ]
 
+    # Gate decision (primary signal) — answer / hedge / abstain + reason.
+    decision = result.get("decision", "answer")
+    reason   = result.get("gate_reason", "")
+    if decision == "abstain":
+        parts.append(f"⛔ **withheld** — {reason}" if reason else "⛔ **withheld**")
+    elif decision == "hedge":
+        parts.append(f"⚠️ **low confidence** — {reason}" if reason else "⚠️ **low confidence**")
+    else:
+        parts.append(f"✅ answered — {reason}" if reason else "✅ answered")
+
+    # Faithfulness is now ADVISORY — labelled as such so it isn't read as the gate.
     fs = result.get("faithfulness_score")
     if fs is not None:
-        if result.get("abstained"):
-            parts.append("❌ **abstained** (faithfulness too low)")
-        elif fs >= 0.7:
-            parts.append(f"✅ faithful {fs:.0%}")
-        elif fs >= 0.4:
-            parts.append(f"⚠️ partially faithful {fs:.0%}")
-        else:
-            parts.append(f"❌ low faithfulness {fs:.0%}")
+        parts.append(f"faithfulness(adv) {fs:.0%}")
 
-    cove_n = result.get("cove_n_unverified")
-    if cove_n is not None:
-        if result.get("cove_revision_made"):
-            parts.append(f"✏️ CoVe revised ({cove_n} unverified)")
-        else:
-            parts.append("✅ CoVe verified")
+    sr = result.get("cove_support_rate")
+    if sr is not None:
+        nc = result.get("cove_n_contradicted") or 0
+        parts.append(f"CoVe support {sr:.0%}" + (f", {nc} contradicted" if nc else ""))
 
     return "  ·  ".join(parts)
 
@@ -511,6 +513,15 @@ def do_query(question: str, strategy: str, k: int):
         )
 
     answer      = result["answer"]
+    # When the gate WITHHELD the answer, still surface the withheld draft so the
+    # user can see what was suppressed and judge for themselves (the CoVe /
+    # Faithfulness XAI panels below explain why).
+    if result.get("decision") == "abstain" and result.get("draft_answer"):
+        answer += (
+            "\n\n──────────\n"
+            "📝 Bản nháp đã bị giữ lại (để bạn tự đánh giá — xem CoVe / Faithfulness bên dưới):\n\n"
+            + result["draft_answer"]
+        )
     info        = _format_info(result)
     trace_md    = _format_trace(result.get("trace", []))
     analysis_md = _format_analysis(result.get("analysis"))
@@ -851,8 +862,8 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
                 scale   = 2,
             )
             k_in = gr.Slider(
-                minimum = 1, maximum = 20, value = 5, step = 1,
-                label   = "k (docs to retrieve)",
+                minimum = 1, maximum = 20, value = 8, step = 1,
+                label   = "k (docs to retrieve → fed to generation)",
                 scale   = 3,
             )
 

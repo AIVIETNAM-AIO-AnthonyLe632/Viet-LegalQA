@@ -327,21 +327,30 @@ def check_faithfulness(
         print(f"[faithfulness] check failed (skipped): {exc}")
         return FaithfulnessResult(1.0, [], [], False)
 
-    # Per-sentence detail (all three labels + pass/fail flag)
+    # A sentence is "grounded" when entailment is the NLI model's predicted
+    # class (argmax over entailment/neutral/contradiction) — the standard,
+    # calibration-free NLI decision rule, NOT an arbitrary probability cutoff.
+    def _entailed(e, n, c) -> bool:
+        return e >= n and e >= c
+
+    # Per-sentence detail (all three probabilities + pass/fail flag)
     nli_detail = [
         {
             "sentence":      s,
             "entailment":    round(e, 3),
             "neutral":       round(n, 3),
             "contradiction": round(c, 3),
-            "passed":        e >= sentence_threshold,
+            "passed":        _entailed(e, n, c),
         }
         for s, e, n, c in zip(sentences, ent_scores, neu_scores, con_scores)
     ]
 
-    flagged        = [s for s, sc in zip(sentences, ent_scores) if sc < sentence_threshold]
-    n_pass         = sum(sc >= sentence_threshold for sc in ent_scores)
+    flagged        = [s for s, e, n, c in zip(sentences, ent_scores, neu_scores, con_scores)
+                      if not _entailed(e, n, c)]
+    n_pass         = sum(_entailed(e, n, c) for e, n, c in zip(ent_scores, neu_scores, con_scores))
     score          = n_pass / len(sentences)
+    # Faithfulness is ADVISORY now (the gate is answer_gate.py); abstain_threshold
+    # kept only for the no-claims fallback there.
     should_abstain = score < abstain_threshold
     avg_contradiction = sum(con_scores) / len(con_scores) if con_scores else 0.0
     avg_neutral       = sum(neu_scores) / len(neu_scores) if neu_scores else 0.0

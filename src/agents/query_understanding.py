@@ -141,17 +141,17 @@ def _rule_intent(text: str, temporal: dict | None) -> Intent:
 # ---------------------------------------------------------------------------
 
 _LLM_SYSTEM = (
-    "Bạn là trợ lý phân tích câu hỏi pháp luật Việt Nam. "
-    "Nhiệm vụ: phân loại ý định, trích xuất thực thể pháp lý, và viết lại câu hỏi "
-    "để truy xuất tài liệu tốt hơn. Chỉ trả về dữ liệu theo schema."
+    "You are a Vietnamese legal question analysis assistant."
+    "Task: Classify intent, extract legal entities, and rewrite the question"
+    "for better document retrieval. Return only schema-based data."
 )
 
 _LLM_INTENT_GUIDE = (
-    "Phân loại intent thành đúng MỘT trong:\n"
-    "- factual: hỏi một quy định/định nghĩa cụ thể.\n"
-    "- multi_hop: cần nối nhiều văn bản (sửa đổi, thay thế, dẫn chiếu, căn cứ).\n"
-    "- temporal: phụ thuộc thời điểm/hiệu lực (năm, ngày, còn/hết hiệu lực).\n"
-    "- reasoning: cần suy luận điều kiện/giả định (nếu, trường hợp, có được...).\n"
+    "Classify intents into ONE of the following:\n"
+    "- factual: asks for a specific rule/definition.\n"
+    "- multi-hop: requires linking multiple documents (sửa đổi, thay thế, dẫn chiếu, căn cứ).\n"
+    "- temporal: depends on the time/validity (năm, ngày, còn/hết hiệu lực).\n"
+    "- reasoning: requires inferring conditions/assumptions (nếu, trường hợp, có được...).\n"
 )
 
 

@@ -64,6 +64,7 @@ class RetrievalConfig:
     rrf_k: int
     reranker_model: str
     graph_max_hops: int
+    rerank_candidates: int = 40   # pool fed to the CrossEncoder before cutting to k
 
 
 @dataclass
@@ -161,6 +162,7 @@ def _build_config(raw: dict) -> Config:
         rrf_k=rt["rrf_k"],
         reranker_model=rt["reranker_model"],
         graph_max_hops=rt["graph_max_hops"],
+        rerank_candidates=rt.get("rerank_candidates", 40),
     )
 
     gen = raw["generation"]

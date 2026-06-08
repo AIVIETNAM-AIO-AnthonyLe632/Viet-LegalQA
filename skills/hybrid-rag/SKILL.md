@@ -18,7 +18,7 @@ Use this skill when asked to run, evaluate, or explain the **hybrid** RAG strate
 Call `hybrid_search_tool` with the user's query:
 
 ```
-hybrid_search_tool(query="<user question>", k=5, bm25_k=10, dense_k=10)
+hybrid_search_tool(query="<user question>", k=20, bm25_k=30, dense_k=30)
 ```
 
 For queries with known date ranges or authorities, add a metadata filter:

@@ -84,7 +84,9 @@ def _retrieve_reranker(query: str, k: int = 5) -> list[Document]:
     from src.retrieval.hybrid import hybrid_search
     from src.retrieval.reranker import rerank
     from src.tools.retrieval_tools import _get_bm25, _get_store
-    candidates = hybrid_search(_get_store(), _get_bm25(), query, k=k * 2)
+    # Wide candidate pool (decoupled from final k) → reranker cuts to k.
+    pool = max(config.retrieval.rerank_candidates, k)
+    candidates = hybrid_search(_get_store(), _get_bm25(), query, k=pool)
     return rerank(query, candidates, k=k)
 
 
@@ -110,27 +112,39 @@ def _retrieve_agentic(query: str, k: int = 5) -> list[Document]:
     from src.retrieval.reranker import rerank
     from src.tools.retrieval_tools import _get_bm25, _get_graph, _get_store
 
+    from src.retrieval.decompose import is_compound
     store = _get_store()
     bm25  = _get_bm25()
     graph = _get_graph()
-    q_lower = query.lower()
+    q_lower  = query.lower()
+    compound = is_compound(query)
 
-    if any(kw in q_lower for kw in ["sửa đổi", "thay thế", "bãi bỏ", "tham chiếu", "được quy định tại"]):
-        # multi-hop signal → PPR (graph-proximity ranking), BFS fallback.
+    if (not compound) and any(kw in q_lower for kw in
+            ["sửa đổi", "thay thế", "bãi bỏ", "tham chiếu", "được quy định tại"]):
+        # single citation-chain → PPR (graph-proximity ranking), BFS fallback.
+        # (Compound multi-facet questions fall through to decomposition below.)
         docs = ppr_search(store, graph, query, k=k, initial_k=3)
         if len(docs) < 2:
             docs = graph_search(store, graph, query, k=k, initial_k=3, max_hops=2)
     elif any(kw in q_lower for kw in ["còn hiệu lực", "hết hiệu lực", "sau năm", "trước năm", "từ ngày"]):
         docs = hybrid_search(store, bm25, query, k=k)
     else:
-        # factual / reasoning → decompose-if-compound, then hybrid + rerank.
+        # factual / reasoning → decompose-if-compound, then ADAPTIVE retrieve + rerank:
+        # dense for conceptual queries (BM25 keyword noise hurts them), hybrid
+        # only when a citation/số hiệu is present (dense can't match it).
         from src.retrieval.decompose import decompose_retrieve
+        from src.retrieval.filters import has_doc_number, scope_authority_reorder
 
-        def _hybrid_rerank(q: str, k: int):
-            cands = hybrid_search(store, bm25, q, k=k * 2)
-            return rerank(q, cands, k=k)
+        def _adaptive_rerank(q: str, k: int):
+            pool = max(config.retrieval.rerank_candidates, k)
+            if has_doc_number(q):
+                cands = hybrid_search(store, bm25, q, k=pool)
+            else:
+                cands = dense_search(store, q, k=pool)
+            reranked = rerank(q, cands, k=pool)
+            return scope_authority_reorder(q, reranked)[:k]
 
-        docs = decompose_retrieve(query, _hybrid_rerank, k=k)
+        docs = decompose_retrieve(query, _adaptive_rerank, k=k)
 
     if len(docs) < 2:
         docs = dense_search(store, query, k=k)
@@ -177,6 +191,7 @@ def run_benchmark(
     use_ragas: bool = False,
     per_type_breakdown: bool = False,
     check_faithfulness: bool = False,
+    judge_correctness: bool = False,
     labeled_only: bool = True,
     subset: str | None = None,
 ) -> dict[str, dict]:
@@ -242,8 +257,8 @@ def run_benchmark(
         )
 
     selected = strategies or list(STRATEGIES.keys())
-    # Need LLM answers if either generation-dependent option is on
-    need_answers = use_ragas or check_faithfulness
+    # Need LLM answers if any generation-dependent option is on
+    need_answers = use_ragas or check_faithfulness or judge_correctness
 
     all_results: dict[str, dict] = {}
     csv_rows:    list[dict]      = []
@@ -259,6 +274,7 @@ def run_benchmark(
         per_query:    list[dict[str, float]] = []
         latencies:    list[float]            = []
         faith_scores: list[float]            = []
+        correctness:  list[float]            = []   # LLM-judge answer-correctness
         per_type:     dict[str, list[dict]]  = {}   # query_type → [per-query metrics]
 
         ragas_questions:    list[str]        = []
@@ -314,6 +330,18 @@ def run_benchmark(
                 except Exception as exc:
                     print(f"  [benchmark] faithfulness check failed: {exc}")
 
+            # ── LLM-judge answer correctness (needs a reference answer) ──────
+            if judge_correctness and answer:
+                reference = entry.get("answer_ground_truth", "")
+                if reference:
+                    try:
+                        from src.evaluation.llm_judge import judge_correctness as _judge
+                        res = _judge(question, answer, reference)
+                        if res.score is not None:
+                            correctness.append(res.score)
+                    except Exception as exc:
+                        print(f"  [benchmark] correctness judging failed: {exc}")
+
             # ── RAGAS data collection ─────────────────────────────────────────
             if use_ragas:
                 ragas_questions.append(question)
@@ -331,6 +359,13 @@ def run_benchmark(
             summary["avg_faithfulness_nli"] = round(
                 sum(faith_scores) / len(faith_scores), 4
             )
+
+        if correctness:
+            # Averaged over the (currently few) rows that have a reference answer.
+            summary["avg_answer_correctness"] = round(
+                sum(correctness) / len(correctness), 4
+            )
+            summary["n_correctness_judged"] = len(correctness)
 
         if use_ragas and ragas_questions:
             print(f"  Running RAGAS ({len(ragas_questions)} queries)…")

@@ -18,14 +18,14 @@ Use this skill when asked to run, evaluate, or explain the **reranker** RAG stra
 Retrieve more candidates than needed (2×k) for the reranker to work with:
 
 ```
-hybrid_search_tool(query="<user question>", k=10, bm25_k=15, dense_k=15)
+hybrid_search_tool(query="<user question>", k=20, bm25_k=30, dense_k=30)
 ```
 
 ### Step 2 — Rerank
 Pass the candidates JSON to `rerank_tool` with the final target k:
 
 ```
-rerank_tool(query="<user question>", docs_json="<JSON from step 1>", k=5)
+rerank_tool(query="<user question>", docs_json="<JSON from step 1>", k=20)
 ```
 
 The CrossEncoder re-scores all candidates and returns the top-k.

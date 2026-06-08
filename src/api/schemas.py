@@ -11,7 +11,7 @@ BenchmarkSubset = Literal["topic", "citation", "multi_hop"]
 class QueryRequest(BaseModel):
     question: str = Field(..., description="Legal question in Vietnamese")
     strategy: Strategy = Field("hybrid", description="RAG strategy to use")
-    k: int = Field(5, ge=1, le=20, description="Number of documents to retrieve")
+    k: int = Field(8, ge=1, le=20, description="Number of documents to retrieve and feed to generation")
 
 
 class SourceDocument(BaseModel):
@@ -71,8 +71,11 @@ class QueryResponse(BaseModel):
     latency_ms: float
     trace: list[TraceStep] = []
     analysis: QueryAnalysisResult | None = None
-    faithfulness_score: float | None = None  # fraction of sentences NLI-entailed
+    faithfulness_score: float | None = None  # fraction of sentences NLI-entailed (advisory)
     abstained: bool = False                   # True if answer was replaced by refusal
+    decision: str = "answer"                  # gate verdict: 'answer' | 'hedge' | 'abstain'
+    gate_reason: str = ""                     # human-readable reason for the gate decision
+    draft_answer: str = ""                    # pre-gate answer (shown when withheld/hedged)
     cove_n_unverified: int | None = None      # claims CoVe could not verify (None = skipped)
     cove_revision_made: bool = False          # True if CoVe rewrote the answer
 

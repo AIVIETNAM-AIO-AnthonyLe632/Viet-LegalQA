@@ -92,8 +92,12 @@ def _strategy_retrieve(
     elif strategy == "reranker":
         from src.retrieval.hybrid import hybrid_search
         from src.retrieval.reranker import rerank
+        from configs import config
         t0         = time.perf_counter()
-        candidates = hybrid_search(_get_store(), _get_bm25(), q, k=k * 2, trace=trace)
+        # Wide candidate pool (decoupled from final k) so the CrossEncoder has
+        # enough to work with; it cuts back to k. See configs rerank_candidates.
+        pool       = max(config.retrieval.rerank_candidates, k)
+        candidates = hybrid_search(_get_store(), _get_bm25(), q, k=pool, trace=trace)
         t1         = time.perf_counter()
         try:
             docs = rerank(q, candidates, k=k)
@@ -155,6 +159,12 @@ def _agentic_retrieve(question: str, k: int, analysis=None):
     # signal we have — route them to an exact lookup regardless of intent.
     cite_refs = doc_number_citations(analysis.citations) if analysis is not None else []
 
+    # A COMPOUND question (several sub-questions / multi-facet reasoning) is NOT a
+    # citation chain — PPR/graph would retrieve one mixed blob. Route it through
+    # query decomposition instead, so each facet gets its own focused retrieval.
+    from src.retrieval.decompose import is_compound
+    compound = is_compound(question, analysis)
+
     # Build trace context from query analysis
     trigger = ""
     if analysis is not None and analysis.citations:
@@ -167,12 +177,12 @@ def _agentic_retrieve(question: str, k: int, analysis=None):
         "detail": f"`{intent}`{trigger}", "latency_ms": 0.0,
     })
 
-    if intent == "multi_hop":
+    if intent == "multi_hop" and not compound:
         from src.retrieval.ppr import ppr_search
         from src.retrieval.graph import graph_search
         trace.append({
             "icon": "➡️", "label": "Route",
-            "detail": "PPR (multi-hop relationship chain), graph BFS fallback",
+            "detail": "PPR (single citation chain), graph BFS fallback",
             "latency_ms": 0.0,
         })
         # Personalized PageRank ranks reachable nodes by citation-graph proximity
@@ -199,32 +209,45 @@ def _agentic_retrieve(question: str, k: int, analysis=None):
             k=k, trace=trace,
         )
 
-    else:  # factual | reasoning → (decompose if compound →) hybrid + rerank
+    else:  # factual | reasoning → (decompose if compound →) adaptive retrieve + rerank
         from src.retrieval.hybrid import hybrid_search
+        from src.retrieval.dense import dense_search
         from src.retrieval.reranker import rerank
         from src.retrieval.decompose import decompose_retrieve
+        from src.retrieval.filters import has_doc_number, scope_authority_reorder
+        from configs import config
         trace.append({
             "icon": "➡️", "label": "Route",
-            "detail": f"hybrid_search → reranker ({intent}); decompose if compound",
+            "detail": f"adaptive (dense for concept / hybrid for citation) → reranker + scope ({intent})",
             "latency_ms": 0.0,
         })
 
-        def _hybrid_rerank(q: str, k: int):
-            cands = hybrid_search(store, bm25, q, k=k * 2)
+        def _adaptive_rerank(q: str, k: int):
+            # Citation queries need BM25 (dense can't match a số hiệu); conceptual
+            # queries retrieve better from dense alone — BM25 keyword noise drags
+            # them down (citation-vs-topic benchmark split). Choose per (sub-)query.
+            pool = max(config.retrieval.rerank_candidates, k)
+            if has_doc_number(q):
+                cands = hybrid_search(store, bm25, q, k=pool)
+            else:
+                cands = dense_search(store, q, k=pool)
             try:
-                return rerank(q, cands, k=k)
+                # Rerank the FULL pool, then scope/authority-reorder so a general
+                # provision can rise above a special-population doc, THEN take k.
+                reranked = rerank(q, cands, k=pool)
+                return scope_authority_reorder(q, reranked)[:k]
             except Exception as exc:
-                print(f"[agentic] rerank failed, using hybrid top-{k}: {exc}")
+                print(f"[agentic] rerank failed, using top-{k} candidates: {exc}")
                 return cands[:k]
 
         # decompose_retrieve gates internally: compound queries get split,
         # retrieved per-sub, and round-robin merged; atomic queries are just one
-        # _hybrid_rerank call (no added cost beyond the cheap is_compound check).
+        # _adaptive_rerank call (no added cost beyond the cheap is_compound check).
         t1   = time.perf_counter()
         docs = decompose_retrieve(
-            question, _hybrid_rerank, k=k, analysis=analysis, trace=trace
+            question, _adaptive_rerank, k=k, analysis=analysis, trace=trace
         )
-        trace.append(_ts("📊", "Hybrid → reranker", f"top {len(docs)} docs", t1))
+        trace.append(_ts("📊", "Adaptive retrieve → reranker", f"top {len(docs)} docs", t1))
 
     # ── Citation-first augmentation ─────────────────────────────────────────
     # If the user named a specific văn bản (số hiệu), surface exact matches
@@ -260,20 +283,19 @@ async def query(request: QueryRequest) -> QueryResponse:
         raise HTTPException(status_code=500, detail=f"Retrieval error: {e}")
 
     # ── Step 4: generate answer ─────────────────────────────────────────────
-    from src.tools.retrieval_tools import generate_answer_tool
+    # Grounded reasoner: structured multi-issue reasoning for compound/reasoning
+    # questions, fast single-shot generation otherwise (it routes internally).
+    # Generation always uses the original (user-visible) question; retrieval used
+    # the rewritten query — intentional separation.
+    from src.agents.reasoner import reason_and_answer
 
     t_gen = time.perf_counter()
     try:
-        # Generation always uses the original (user-visible) question.
-        # Retrieval used the rewritten query — intentional separation.
-        answer = generate_answer_tool.invoke({
-            "query":     request.question,
-            "docs_json": json.dumps(docs_list, ensure_ascii=False),
-        })
+        answer = reason_and_answer(request.question, docs_list, analysis=analysis)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Generation error: {e}")
 
-    trace.append(_ts("✍️", "Generate answer",
+    trace.append(_ts("✍️", "Generate answer (grounded reasoner)",
                       f"{len(docs_list)} docs in context", t_gen))
 
     # Save the raw LLM answer so faithfulness sees it without CoVe markers.
@@ -311,45 +333,56 @@ async def query(request: QueryRequest) -> QueryResponse:
     faith_score: float | None = None
     abstained                 = False
     faith_result              = None   # saved for XAI
+    decision                  = "answer"
+    gate_reason               = ""
+    draft_answer              = answer  # pre-gate answer (CoVe-revised or original)
     try:
         from src.agents.faithfulness import check_faithfulness, _ABSTAIN_MSG_VI
+        from src.agents.answer_gate import decide, LOW_CONFIDENCE_NOTICE_VI
         t_faith      = time.perf_counter()
+        # Faithfulness is now ADVISORY (shown in XAI), not a veto — sentence-level
+        # NLI over-rejects structured legal answers. The gate decision is made by
+        # answer_gate.decide() from the CoVe claim-level signals.
         faith        = check_faithfulness(original_answer, docs_list)
         faith_result = faith               # ← keep for XAI
         faith_score  = faith.score
         n_flagged    = len(faith.flagged)
 
-        # ── Combined abstention gate ────────────────────────────────────────
-        # Two independent signals, either of which triggers a refusal:
-        #   1. Sentence-level grounding (faithfulness): too few sentences entailed.
-        #   2. Claim-level CoVe verdict: any claim is *contradicted* by the docs,
-        #      or the supported-claim fraction is below policy. This catches the
-        #      dangerous "reads fluent, passes faithfulness, but the substantive
-        #      claims aren't grounded" case that sentence-level NLI alone misses.
-        cove_abstain = bool(cove_result and cove_result.should_abstain)
-        reasons = []
-        if faith.should_abstain:
-            reasons.append("low grounding")
-        if cove_abstain:
-            if cove_result.n_contradicted:
-                reasons.append(f"{cove_result.n_contradicted} contradicted claim(s)")
-            else:
-                reasons.append(f"support rate {cove_result.support_rate:.0%}")
+        # Retrieval confidence = relevance of the BEST retrieved doc, normalised
+        # to 0–1 (sigmoid of the reranker score). Drives the no-evidence reject.
+        # Only present when the path reranked (reranker/agentic); None otherwise.
+        import math
+        _scores = [d["metadata"].get("rerank_score") for d in docs_list
+                   if isinstance(d.get("metadata"), dict)
+                   and d["metadata"].get("rerank_score") is not None]
+        retrieval_confidence = (
+            1.0 / (1.0 + math.exp(-max(_scores))) if _scores else None
+        )
 
-        if reasons:
-            answer    = faith.abstain_message or _ABSTAIN_MSG_VI
+        gate        = decide(cove_result, faith, retrieval_confidence=retrieval_confidence)
+        decision    = gate.decision
+        gate_reason = gate.reason
+
+        if decision == "abstain":
+            answer    = _ABSTAIN_MSG_VI
             abstained = True
-            status    = "⚠️ abstaining (" + "; ".join(reasons) + ")"
-        else:
-            status    = "✅ passed"
+            status    = f"⛔ withheld ({gate.reason})"
+        elif decision == "hedge":
+            # Show the CoVe-revised (claim-flagged) answer with a low-confidence
+            # notice, instead of refusing outright.
+            answer    = LOW_CONFIDENCE_NOTICE_VI + draft_answer
+            abstained = False
+            status    = f"⚠️ low confidence ({gate.reason})"
+        else:  # answer
+            status    = f"✅ answered ({gate.reason})"
 
         trace.append(_ts(
-            "🔍", "Faithfulness + claim check",
-            f"faith={faith.score:.0%} | {status} | {n_flagged} sentence(s) flagged",
+            "🔍", "Answer gate (CoVe-primary, faithfulness advisory)",
+            f"{status} | faith={faith.score:.0%} advisory | {n_flagged} sentence(s) flagged",
             t_faith,
         ))
     except Exception as exc:
-        print(f"[query] faithfulness check failed (skipped): {exc}")
+        print(f"[query] answer gate failed (skipped): {exc}")
 
     # ── Build response ───────────────────────────────────────────────────────
     from src.api.schemas import NLISentenceDetail, CoVeClaimDetail
@@ -404,6 +437,9 @@ async def query(request: QueryRequest) -> QueryResponse:
         analysis           = analysis_result,
         faithfulness_score = faith_score,
         abstained          = abstained,
+        decision           = decision,
+        gate_reason        = gate_reason,
+        draft_answer       = draft_answer,
         cove_n_unverified  = cove_n_unverified,
         cove_revision_made = cove_revision_made,
         cove_n_contradicted = cove_result.n_contradicted   if cove_result else None,

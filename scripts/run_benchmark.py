@@ -13,9 +13,10 @@ def main():
     parser = argparse.ArgumentParser(description="Run RAG strategy benchmarks")
     parser.add_argument(
         "--strategy",
-        choices=["naive", "hybrid", "reranker", "graph", "ppr", "agentic", "all"],
         default="all",
-        help="Which strategy to benchmark",
+        help="Strategy or comma-separated list, or 'all'. "
+             "Choices: naive,hybrid,reranker,graph,ppr,agentic  "
+             "(e.g. --strategy naive,hybrid,reranker)",
     )
     parser.add_argument("--sample", type=int, default=0, help="Number of gold queries (0 = all)")
     parser.add_argument("--recall-k", type=int, default=5)
@@ -36,6 +37,12 @@ def main():
         help="Generate LLM answers and run the custom NLI faithfulness gate (mDeBERTa)",
     )
     parser.add_argument(
+        "--judge-correctness",
+        action="store_true",
+        help="Generate LLM answers and LLM-judge them vs answer_ground_truth "
+             "(only rows with a reference answer are scored)",
+    )
+    parser.add_argument(
         "--labeled-only",
         action=argparse.BooleanOptionalAction,
         default=True,
@@ -52,7 +59,16 @@ def main():
 
     from src.evaluation.benchmark import run_benchmark, STRATEGIES
 
-    strategies = list(STRATEGIES.keys()) if args.strategy == "all" else [args.strategy]
+    if args.strategy == "all":
+        strategies = list(STRATEGIES.keys())
+    else:
+        strategies = [s.strip() for s in args.strategy.split(",") if s.strip()]
+        bad = [s for s in strategies if s not in STRATEGIES]
+        if bad:
+            parser.error(
+                f"invalid strategy(ies): {bad}. "
+                f"choose from {list(STRATEGIES.keys())} or 'all'"
+            )
     n = args.sample if args.sample > 0 else None
 
     run_benchmark(
@@ -63,6 +79,7 @@ def main():
         use_ragas=args.ragas,
         per_type_breakdown=args.per_type,
         check_faithfulness=args.check_faithfulness,
+        judge_correctness=args.judge_correctness,
         labeled_only=args.labeled_only,
         subset=args.subset,
     )

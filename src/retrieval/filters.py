@@ -119,6 +119,16 @@ def dedup_docs(*doc_lists: list[Document], k: int | None = None) -> list[Documen
 _RE_DOC_NUMBER = re.compile(r"\b\d+/\d{4}/[A-ZĐ][A-ZĐ0-9\-]*\b")
 
 
+def has_doc_number(text: str) -> bool:
+    """True if `text` contains an explicit document number (số hiệu).
+
+    Used to route retrieval: queries naming a specific văn bản need BM25 (dense
+    embeddings can't match a citation number), while purely conceptual queries
+    retrieve better from dense alone — BM25 keyword noise hurts them (see the
+    citation-vs-topic benchmark split)."""
+    return bool(_RE_DOC_NUMBER.search(text or ""))
+
+
 def doc_number_citations(citations: list[str] | None) -> list[str]:
     """Filter analysis.citations down to explicit document numbers.
 
@@ -228,3 +238,62 @@ def apply_temporal(
             "latency_ms": 0.0,
         })
     return docs[:k] if k else docs
+
+
+# ---------------------------------------------------------------------------
+# Scope / authority-aware reranking (multi-criteria)
+# ---------------------------------------------------------------------------
+# A general question ("đi tù có được hưởng bảo hiểm không?") should be answered
+# from general-scope law (Luật/Nghị định), not a special-population circular
+# (e.g. BHXH for Công an nhân dân). The CrossEncoder ranks by topical relevance
+# only, so a narrow special-population doc can outrank the general one. This adds
+# a small, query-aware adjustment to the reranker score to prefer general scope —
+# but ONLY when the query itself isn't about that special population.
+#
+# Conservative + flag-gated: weights are small (logit units) so they reorder
+# near-ties / clear scope mismatches without overriding a clearly-more-relevant
+# doc. They SHOULD be validated on the gold set before being trusted.
+ENABLE_SCOPE_RERANK = True
+_SPECIAL_POP = (
+    "công an", "quân đội", "sĩ quan", "hạ sĩ quan", "chiến sĩ", "quân nhân",
+    "cơ yếu", "biên phòng", "lực lượng vũ trang",
+)
+_GENERAL_AUTH = ("quốc hội", "chính phủ", "ủy ban thường vụ quốc hội")
+_SPECIAL_PENALTY = 1.5   # demote a special-population doc for a general query
+_GENERAL_BONUS   = 0.5   # mild preference for general national authority
+
+
+def scope_authority_score(query: str, meta: dict) -> float:
+    """Adjustment (logit units) added to a doc's reranker score for scope fit."""
+    if not ENABLE_SCOPE_RERANK:
+        return 0.0
+    q     = (query or "").lower()
+    title = str((meta or {}).get("title", "")).lower()
+    auth  = str((meta or {}).get("authority", "")).lower()
+    adj = 0.0
+    # Special-population document, but the query is NOT about that population →
+    # it's the wrong-scope answer for a general question → demote.
+    if any(s in title for s in _SPECIAL_POP) and not any(s in q for s in _SPECIAL_POP):
+        adj -= _SPECIAL_PENALTY
+    # Mild preference for general national authority (Luật / Nghị định).
+    if any(a in auth for a in _GENERAL_AUTH):
+        adj += _GENERAL_BONUS
+    return adj
+
+
+def scope_authority_reorder(query, docs):
+    """Stable-reorder reranked Documents by (rerank_score + scope adjustment).
+
+    Stable + small weights → only changes ordering for near-ties or clear
+    scope mismatches; a clearly-more-relevant doc keeps its place. No-op when
+    ENABLE_SCOPE_RERANK is False or scores are absent.
+    """
+    if not ENABLE_SCOPE_RERANK or not docs:
+        return docs
+
+    def _key(d):
+        m = getattr(d, "metadata", None) or (d.get("metadata") if isinstance(d, dict) else {}) or {}
+        base = float(m.get("rerank_score", 0.0) or 0.0)
+        return base + scope_authority_score(query, m)
+
+    return sorted(docs, key=_key, reverse=True)

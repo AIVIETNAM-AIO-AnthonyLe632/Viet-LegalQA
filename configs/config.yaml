@@ -43,10 +43,11 @@ chroma:
   upsert_bs: 512
 
 retrieval:
-  k: 5          # default top-k for dense retrieval
-  bm25_k: 10    # candidates from BM25 before RRF
+  k: 20          # default top-k for dense retrieval
+  bm25_k: 10    # candidates from BM25 before RRF (wider pools added noise — see benchmark)
   dense_k: 10   # candidates from dense before RRF
   rrf_k: 60     # RRF constant
+  rerank_candidates: 20   # pool fed to the CrossEncoder before cutting to k
   reranker_model: "BAAI/bge-reranker-v2-m3"
   graph_max_hops: 2
   # Graph/PPR edge types are not configured here: graph_search()/ppr_search()

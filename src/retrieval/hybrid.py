@@ -1,6 +1,7 @@
 """Reciprocal Rank Fusion (RRF) hybrid retrieval: BM25 + dense."""
 from __future__ import annotations
 
+from configs import config
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from src.indexing.bm25_index import BM25Index
@@ -16,17 +17,25 @@ def hybrid_search(
     store: Chroma,
     bm25_index: BM25Index,
     query: str,
-    k: int = 5,
-    bm25_k: int = 10,
-    dense_k: int = 10,
-    rrf_k: int = 60,
+    k: int = 10,
+    bm25_k: int | None = None,
+    dense_k: int | None = None,
+    rrf_k: int | None = None,
     metadata_filter: dict | None = None,
     trace: list | None = None,
 ) -> list[Document]:
     """
     Fuse BM25 and dense results via RRF.
     Returns top-k unique documents ranked by combined score.
+
+    bm25_k/dense_k/rrf_k default to configs/config.yaml (single source of truth)
+    when not passed — so the candidate-pool width is controlled in ONE place
+    instead of diverging between the function defaults and the config file.
     """
+    bm25_k = config.retrieval.bm25_k if bm25_k is None else bm25_k
+    dense_k = config.retrieval.dense_k if dense_k is None else dense_k
+    rrf_k = config.retrieval.rrf_k if rrf_k is None else rrf_k
+
     bm25_results = bm25_search(bm25_index, query, k=bm25_k, metadata_filter=metadata_filter)
     dense_results = dense_search(store, query, k=dense_k, metadata_filter=metadata_filter)
 

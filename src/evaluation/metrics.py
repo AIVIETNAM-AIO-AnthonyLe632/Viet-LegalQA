@@ -116,31 +116,45 @@ def compute_ragas_metrics(
             from ragas.metrics import Faithfulness
             from ragas.metrics import AnswerRelevancy as ResponseRelevancy  # type: ignore[no-redef]
 
-        has_references = any(gt for gt in ground_truths)
-        metrics: list[Any] = [Faithfulness(), ResponseRelevancy()]
-
-        if has_references:
+        base_metrics: list[Any] = [Faithfulness(), ResponseRelevancy()]
+        ref_metrics:  list[Any] = []
+        try:
+            from ragas.metrics import AnswerCorrectness
+            ref_metrics.append(AnswerCorrectness())
+        except ImportError:
+            pass
+        try:
+            from ragas.metrics import LLMContextPrecisionWithReference
+            ref_metrics.append(LLMContextPrecisionWithReference())
+        except ImportError:
             try:
-                from ragas.metrics import LLMContextPrecisionWithReference
-                metrics.append(LLMContextPrecisionWithReference())
+                from ragas.metrics import ContextPrecision
+                ref_metrics.append(ContextPrecision())
             except ImportError:
-                try:
-                    from ragas.metrics import ContextPrecision
-                    metrics.append(ContextPrecision())
-                except ImportError:
-                    pass
+                pass
 
-        samples = [
-            SingleTurnSample(
-                user_input=q,
-                response=a,
-                retrieved_contexts=c,
-                reference=gt if gt else None,
-            )
-            for q, a, c, gt in zip(questions, answers, contexts, ground_truths)
+        rows = list(zip(questions, answers, contexts, ground_truths))
+
+        all_samples = [
+            SingleTurnSample(user_input=q, response=a, retrieved_contexts=c)
+            for q, a, c, _ in rows
         ]
-        dataset = EvaluationDataset(samples=samples)
-        result = evaluate(dataset, metrics=metrics)
-        return result.to_pandas().mean(numeric_only=True).to_dict()
+        scores = evaluate(EvaluationDataset(samples=all_samples), metrics=base_metrics) \
+            .to_pandas().mean(numeric_only=True).to_dict()
+
+        # Reference-dependent metrics (e.g. AnswerCorrectness) need a non-null
+        # `reference` on every row in the dataset — run them only on the subset
+        # of samples that actually carry an answer_ground_truth.
+        ref_rows = [(q, a, c, gt) for q, a, c, gt in rows if gt]
+        if ref_metrics and ref_rows:
+            ref_samples = [
+                SingleTurnSample(user_input=q, response=a, retrieved_contexts=c, reference=gt)
+                for q, a, c, gt in ref_rows
+            ]
+            ref_scores = evaluate(EvaluationDataset(samples=ref_samples), metrics=ref_metrics) \
+                .to_pandas().mean(numeric_only=True).to_dict()
+            scores.update(ref_scores)
+
+        return scores
     except Exception as e:
         return {"ragas_error": str(e)}
