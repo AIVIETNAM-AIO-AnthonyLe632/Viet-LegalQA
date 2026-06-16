@@ -5,22 +5,23 @@ What it does
 After the RAG pipeline generates an answer, CoVe acts as a self-critic:
 
   1. Decompose   — LLM extracts each factual claim + writes a verification question.
-  2. Verify      — For each verification question, do a lightweight BM25 retrieval
-                   and NLI-check whether the supporting evidence is present.
-  3. Revise      — A second LLM call rewrites the answer:
+  2. Verify      — For each verification question, the reranker selects the most
+                   relevant retrieved evidence and a second LLM call judges whether
+                   that evidence supports, contradicts, or leaves the claim not proven.
+  3. Revise      — A third LLM call rewrites the answer:
                      • Verified claims are left unchanged.
                      • Unverified claims are flagged with [Cần xác nhận].
                      • Contradicted claims are removed or corrected.
 
-Why two LLM calls and not one?
-  Decomposition and revision need different reasoning modes.  If you merge them
-  the LLM tends to skip verification and just paraphrase the original answer.
+Why separate LLM calls?
+  Decomposition, verification, and revision need different reasoning modes.
+  Merging them causes the LLM to skip verification and paraphrase instead.
 
 Cost
 ----
-  • 2 LLM calls (decompose + revise) + N × BM25 searches (N ≈ 3–5 claims)
-  • BM25 is free; the two LLM calls are the dominant cost.
-  • If n_unverified == 0 the revision LLM call is skipped.
+  • 1 decompose call + N × 1 verify call + 1 revise call (N ≈ 3–5 claims)
+  • All calls go to the same LLM; no separate NLI model is loaded.
+  • If n_unverified == 0 the revise call is skipped.
 
 Usage
 -----
@@ -38,6 +39,25 @@ from typing import Any
 
 
 # ---------------------------------------------------------------------------
+# Evidence utilities
+# ---------------------------------------------------------------------------
+
+def _bm25_rank_docs(query: str, docs: list[dict], k: int = 3) -> list[dict]:
+    """Rank docs by BM25-style keyword overlap; fallback for _select_evidence."""
+    if not docs:
+        return []
+    query_words = set(query.lower().split())
+    if not query_words:
+        return docs[:k]
+    scored = sorted(
+        docs,
+        key=lambda d: len(query_words & set(d["page_content"].lower().split())),
+        reverse=True,
+    )
+    return scored[:k]
+
+
+# ---------------------------------------------------------------------------
 # Output schema
 # ---------------------------------------------------------------------------
 
@@ -45,27 +65,34 @@ from typing import Any
 class Claim:
     text:           str             # verbatim claim extracted from the answer
     verification_q: str             # verification question formed by the LLM
-    supported:      bool  = False   # True if evidence found + NLI entailed
+    importance:     str   = "standard"  # "critical" | "standard" | "ancillary" (#7)
+    supported:      bool  = False   # True if LLM verdict is 'supported'
+    contradicted:   bool  = False   # True if LLM verdict is 'contradicted'
     evidence:       str   = ""      # best supporting chunk (truncated)
-    # Full NLI distribution (Fix 3/4) — distinguish "not proven" vs "contradicted"
-    entailment:     float = 0.0     # probability premise entails claim
-    contradiction:  float = 0.0     # probability premise contradicts claim
-    neutral:        float = 0.0     # probability no strong relationship
+    reason:         str   = ""      # LLM explanation for the verdict (#2 / #9)
+
+    @property
+    def weight(self) -> float:
+        """Importance weight for the weighted support rate (improvement #7).
+
+        Critical claims (core legal conclusions) count 2×; ancillary claims
+        (dates cited as context, illustrative examples) count 0.5×; all
+        standard legal facts count 1×.
+        """
+        return {"critical": 2.0, "standard": 1.0, "ancillary": 0.5}.get(
+            self.importance, 1.0
+        )
 
     @property
     def status(self) -> str:
         """Three-way verdict: 'supported' | 'contradicted' | 'not_proven'.
 
-        Uses the NLI model's PREDICTED CLASS (argmax over entailment / neutral /
-        contradiction) — the standard, calibration-free decision rule for an NLI
-        classifier. No arbitrary probability cutoff: 'supported' = entailment is
-        the model's top class, 'contradicted' = contradiction is, otherwise the
-        documents are silent ('not_proven').
+        Derived directly from the LLM verdict flags set by _verify_claim.
+        'not_proven' is the default / safe path when neither flag is set.
         """
-        e, n, c = self.entailment, self.neutral, self.contradiction
-        if e >= n and e >= c:
+        if self.supported:
             return "supported"
-        if c >= n and c >= e:
+        if self.contradicted:
             return "contradicted"
         return "not_proven"
 
@@ -79,12 +106,12 @@ class CoVeResult:
     revision_made:    bool        = False
 
     # ── Three-way aggregates (legal QA: contradicted ≠ merely unproven) ──────
-    n_supported:      int   = 0
-    n_contradicted:   int   = 0
-    n_not_proven:     int   = 0
-    support_rate:     float = 0.0   # n_supported / n_claims  (0 if no claims)
-    avg_entailment:   float = 0.0   # mean entailment probability across claims
-    should_abstain:   bool  = False # claim-level abstention recommendation
+    n_supported:           int   = 0
+    n_contradicted:        int   = 0
+    n_not_proven:          int   = 0
+    support_rate:          float = 0.0   # n_supported / n_claims  (0 if no claims)
+    weighted_support_rate: float = 0.0   # importance-weighted rate: critical=2×, ancillary=0.5× (#7)
+    should_abstain:        bool  = False # claim-level abstention recommendation
 
 
 # ---------------------------------------------------------------------------
@@ -102,70 +129,223 @@ _DECOMPOSE_SYSTEM = (
     "a generic question that omits the facts which determine the answer: if the "
     "answer depends on a particular document, date, party, or condition, that "
     "detail must appear in the verification question. "
+    "CRITICAL — DO NOT SPLIT ENUMERATED LISTS: When the answer lists multiple "
+    "items that belong to the same legal category (e.g. company types, conditions, "
+    "rights, required documents, prohibited acts), merge the ENTIRE list into ONE "
+    "single claim. WRONG: creating four separate claims 'TNHH là loại hình…', "
+    "'Cổ phần là loại hình…', etc. RIGHT: one claim 'Luật Doanh nghiệp 2020 quy "
+    "định 4 loại hình doanh nghiệp: TNHH, cổ phần, hợp danh, doanh nghiệp tư nhân'. "
+    "Each list item is NOT an independent legal fact — splitting wastes claim slots "
+    "and makes verification harder. Treat the whole enumeration as one verifiable unit. "
+    "CRITICAL — NEVER use demonstrative or anaphoric references such as "
+    "'văn bản này', 'nghị quyết này', 'nghị quyết đó', 'điều này', 'luật trên', "
+    "'quy định nêu trên', or any phrase containing 'này', 'đó', 'trên', 'nêu trên' "
+    "to refer to a document or provision. These make the question unanswerable "
+    "without reading the answer. ALWAYS use the EXACT name or number: e.g. write "
+    "'Luật Đất đai số 31/2024/QH15 có hiệu lực từ ngày nào?' not "
+    "'Luật này có hiệu lực từ ngày nào?'; write 'Nghị quyết 171/2023/QH15 quy định "
+    "gì về hiệu lực?' not 'Nghị quyết này quy định gì?'. "
+    "CLAIM GRANULARITY — extract LEGAL PROPOSITIONS, not arbitrary sentences. "
+    "A legal proposition is one independently verifiable conclusion: which rule applies, "
+    "what obligation/right/penalty is established, whether a condition is met. "
+    "Peripheral supporting details (e.g. a date cited as background context, an "
+    "illustrative example that does not change the legal conclusion) should be merged "
+    "into the main proposition rather than extracted as separate claims. "
+    "For each claim, also classify its importance as one of three levels:\n"
+    "  'critical'  — a core legal conclusion that directly answers the user's question "
+    "(e.g. which party bears liability, whether an act is permitted, what penalty applies, "
+    "the legal status of an entity).\n"
+    "  'standard'  — a supporting legal fact required to ground the conclusion "
+    "(specific Điều/Khoản number, a stated condition or threshold, a defined term).\n"
+    "  'ancillary' — peripheral detail that does not change the legal conclusion "
+    "(effective date cited as context, an illustrative example, a minor procedural note).\n"
     "Only return JSON following the required schema."
 )
 
 _REVISE_SYSTEM = (
-    "You are a Vietnamese legal expert. Lightly revise the answer using the "
-    "verification results. Your PRIMARY job is to keep answering the user's "
-    "question — preserve the substance, structure, and the direct answer. "
-    "Each claim carries one of three statuses:\n"
-    "  ✅ [XÁC NHẬN]                 — supported by the documents. Keep as-is.\n"
-    "  ❌ [MÂU THUẪN VỚI VĂN BẢN]   — directly contradicts the documents. Correct it to "
-    "match the documents (or remove it if it cannot be corrected).\n"
-    "  ⚠️ [KHÔNG TÌM THẤY BẰNG CHỨNG] — not found in the retrieved documents. KEEP the "
-    "statement and simply append '[Cần xác nhận]' right after it.\n"
+    "You are a Vietnamese legal expert restructuring a drafted answer.\n"
+    "Task: keep ONLY verified content in the main answer body. Move all unverified "
+    "content to a clearly separated footnote section at the end.\n\n"
+    "Claim statuses:\n"
+    "  ✅ [XÁC NHẬN]                  — supported by evidence. "
+    "KEEP in the main answer body.\n"
+    "  ❌ [MÂU THUẪN VỚI VĂN BẢN]    — contradicts evidence. Correct it to match the "
+    "documents (or remove if uncorrectable).\n"
+    "  ⚠️ [KHÔNG TÌM THẤY BẰNG CHỨNG] — not found in retrieved documents. REMOVE from "
+    "the main body. Collect all such claims and list them in the ⚠️ section below.\n\n"
+    "After the main answer, if there are any ⚠️ claims add EXACTLY this block:\n"
+    "⚠️ [Cần xác nhận] — Chưa tìm thấy bằng chứng trong tài liệu được truy xuất cho:\n"
+    "   • [claim 1]\n"
+    "   • [claim 2]\n\n"
     "STRICT rules:\n"
-    "- Do NOT delete or water down a statement just because it is unverified, and do "
-    "NOT replace content with remarks about lack of evidence (never write phrases "
-    "like 'không có thông tin xác nhận…' / 'không có bằng chứng…'). Only the "
-    "[Cần xác nhận] tag may be added.\n"
-    "- Fix ONLY the ❌ contradicted claims; leave everything else as written.\n"
-    "- Keep the answer in Vietnamese and cite the document number when available."
+    "- Do NOT add filler phrases like 'không có thông tin xác nhận…' or 'chưa rõ…' "
+    "in the main body — the main body answers the question using ✅ content only.\n"
+    "- Do NOT keep ⚠️ claims in the main body text — they belong in the footnote only.\n"
+    "- Do NOT delete ✅ content or reduce its substance.\n"
+    "- If an entire section of the answer has no ✅ claims, omit that section from the "
+    "main body and move its key assertions to the footnote.\n"
+    "- Preserve Vietnamese language and all document citations (số hiệu, Điều, Khoản).\n"
+    "- Preserve markdown structure (headings, bullet points, bold) where it fits the "
+    "remaining verified content."
 )
 
 
 _MAX_CLAIMS        = 5     # max claims to extract and check
-_MAX_EVIDENCE_CHARS = 800  # truncate evidence sent to revise LLM call
+_MAX_EVIDENCE_CHARS = 1200 # truncate evidence sent to verify/revise LLM call
+                           # 800 was too tight when 3 chunks from the same doc
+                           # are retrieved — the 50/30/20 budget split gives
+                           # the top chunk 600 chars, enough for most Điều.
 _MIN_ANSWER_LEN    = 80    # skip CoVe for very short answers
 
-# Claim status (supported / contradicted / not_proven) is decided by the NLI
-# model's predicted class (argmax) in Claim.status — no probability cutoff.
-#
-# _MIN_SUPPORT_RATE below is a legacy field still produced for reporting; the
-# actual accept/hedge/abstain decision now lives in src/agents/answer_gate.py
-# (a graduated, cost-sensitive policy), not in CoVe.
+# _MIN_SUPPORT_RATE is a reporting threshold; the actual accept/hedge/abstain
+# decision lives in src/agents/answer_gate.py (a graduated, cost-sensitive
+# policy), not in CoVe.
 _MIN_SUPPORT_RATE = 0.40
 
-# CoVe is annotate-only by default: it verifies each claim (NLI → status, used
-# for XAI + flags) and DETERMINISTICALLY appends a verification note listing the
-# claims not grounded in the retrieved documents — it never lets the (unreliable)
-# NLI signal drive an LLM rewrite that could damage a correct answer. Set this to
-# True to re-enable the legacy LLM rewrite (only after the NLI/contradiction
-# signal is calibrated and trustworthy).
-ENABLE_REWRITE = False
+# CoVe rewrite mode: when True, an LLM pass restructures the answer so that
+# only ✅ supported claims appear in the main body, and all ⚠️ not-proven /
+# ❌ contradicted claims are moved to a clearly labelled footnote section.
+# When False, _annotate() keeps the verbatim answer and appends the footnote
+# deterministically (no risk of altering correct content, but unverified
+# claims still appear in the main body).
+ENABLE_REWRITE = True
 
 
 def _aggregate_claims(claims: list[Claim]) -> dict:
-    """Compute three-way counts, support rate, mean entailment, and the
-    claim-level abstention recommendation from a verified claim list."""
+    """Compute three-way counts, flat and importance-weighted support rates, and
+    the claim-level abstention recommendation from a verified claim list.
+
+    Weighted support rate (improvement #7): critical claims count 2×, standard 1×,
+    ancillary 0.5×. This prevents a single unsupported effective-date footnote from
+    dragging down an otherwise well-grounded core legal conclusion.
+    """
     total = len(claims)
     if total == 0:
         return dict(
             n_supported=0, n_contradicted=0, n_not_proven=0,
-            support_rate=0.0, avg_entailment=0.0, should_abstain=False,
+            support_rate=0.0, weighted_support_rate=0.0, should_abstain=False,
         )
     n_sup = sum(c.status == "supported"    for c in claims)
     n_con = sum(c.status == "contradicted" for c in claims)
     n_np  = sum(c.status == "not_proven"   for c in claims)
     support_rate = round(n_sup / total, 3)
-    avg_ent      = round(sum(c.entailment for c in claims) / total, 3)
+
+    # Importance-weighted rate: Claim.weight encodes critical=2, standard=1, ancillary=0.5
+    w_total = sum(c.weight for c in claims)
+    w_sup   = sum(c.weight for c in claims if c.status == "supported")
+    weighted_support_rate = round(w_sup / w_total, 3) if w_total > 0 else 0.0
+
     should_abstain = (n_con > 0) or (support_rate < _MIN_SUPPORT_RATE)
     return dict(
         n_supported=n_sup, n_contradicted=n_con, n_not_proven=n_np,
-        support_rate=support_rate, avg_entailment=avg_ent,
+        support_rate=support_rate, weighted_support_rate=weighted_support_rate,
         should_abstain=should_abstain,
     )
+
+
+# ---------------------------------------------------------------------------
+# Verification-question self-containment repair
+# ---------------------------------------------------------------------------
+# Even with prompt instructions, the LLM sometimes generates verification
+# questions with deictic / anaphoric references:
+#   BAD:  "Nghị quyết này có hiệu lực thi hành từ ngày nào?"
+#   GOOD: "Nghị quyết 171/2023/QH15 có hiệu lực thi hành từ ngày nào?"
+#
+# When this happens, `_select_evidence` retrieves the wrong evidence chunks
+# because the query is under-specified, and the NLI model then mis-scores the
+# claim (usually to "not_proven" or spurious "contradiction").
+#
+# Two-part fix:
+#   1. _DECOMPOSE_SYSTEM explicitly forbids this pattern with examples.
+#   2. _repair_verif_q() detects and substitutes the specific entity from
+#      the answer text; falls back to prepending the original question.
+
+# Deictic references: "[instrument type] này/đó/trên" — only resolvable with
+# the surrounding answer text, useless as a standalone retrieval query.
+_VAGUE_DEICTIC_RE = re.compile(
+    r'\b(Bộ luật|Luật|Nghị định|Thông tư(?:\s+liên\s+tịch)?|Quyết định|Nghị quyết|'
+    r'Pháp lệnh|Chỉ thị|Lệnh|Sắc lệnh|Điều|Khoản|văn bản|quy định)'
+    r'\s+(này|đó|trên|nêu trên)',
+    re.IGNORECASE,
+)
+
+# Instrument type + explicit doc number: "Nghị quyết 171/2023/QH15"
+_INST_DOCNUM_RE = re.compile(
+    r'\b(Bộ luật|Luật|Nghị định|Thông tư(?:\s+liên\s+tịch)?|Quyết định|Nghị quyết|'
+    r'Pháp lệnh|Chỉ thị|Lệnh|Sắc lệnh)(?:\s+số)?\s+(\d+/\d{4}/[A-ZĐ][A-ZĐ0-9\-]*)',
+    re.IGNORECASE,
+)
+
+# Instrument type + proper name + 4-digit year: "Luật Đất đai 2024"
+# Captures up to 8 non-newline, non-punctuation tokens before the year.
+_INST_NAME_YEAR_RE = re.compile(
+    r'\b(Bộ luật|Luật|Nghị định|Thông tư(?:\s+liên\s+tịch)?|Quyết định|Nghị quyết|'
+    r'Pháp lệnh|Chỉ thị|Lệnh|Sắc lệnh)\s+'
+    r'((?:[^\s\d,;.?!\n]+\s+){1,8}\d{4})\b',
+    re.IGNORECASE,
+)
+
+
+def _build_ref_map(text: str) -> dict[str, str]:
+    """Return {lowercase_instrument_type → full_reference} from *text*.
+
+    Scans in order so the **last** match wins (most recent mention is the
+    likeliest antecedent for a trailing demonstrative). Doc-number references
+    take priority over name+year references for the same type.
+    """
+    refs: dict[str, str] = {}
+    for m in _INST_DOCNUM_RE.finditer(text):
+        refs[m.group(1).lower()] = m.group(0)
+    for m in _INST_NAME_YEAR_RE.finditer(text):
+        key = m.group(1).lower()
+        if key not in refs:          # doc-number already found → keep it
+            refs[key] = m.group(0)
+    return refs
+
+
+def _repair_verif_q(
+    verif_q: str,
+    claim_text: str,
+    answer_text: str,
+    original_question: str,
+) -> str:
+    """Replace deictic instrument references with specific names.
+
+    Looks for the antecedent in *answer_text* (primary) and *claim_text*
+    (secondary), substitutes it, and logs a warning so the repair is visible.
+    Falls back to prepending the original question when nothing resolves.
+    """
+    if not _VAGUE_DEICTIC_RE.search(verif_q):
+        return verif_q  # already self-contained — fast path
+
+    ref_map = _build_ref_map(f"{answer_text}\n{claim_text}")
+
+    def _sub(m: re.Match) -> str:
+        key = m.group(1).lower()
+        # Direct type match
+        if key in ref_map:
+            return ref_map[key]
+        # Prefix / substring match (handles "luật" ↔ "bộ luật")
+        for stored_key, full_ref in ref_map.items():
+            if key in stored_key or stored_key in key:
+                return full_ref
+        return m.group(0)   # unresolved — leave unchanged
+
+    repaired = _VAGUE_DEICTIC_RE.sub(_sub, verif_q)
+
+    if repaired == verif_q:
+        # Entity not found in either text — prepend original question so the
+        # retrieval query at least has the right topic.
+        repaired = f"[Ngữ cảnh: {original_question}] {verif_q}"
+        print("[cove] verif_q deictic unresolved, added context prefix: "
+              + repr(verif_q[:60]).encode("ascii", "replace").decode())
+    else:
+        print("[cove] verif_q repaired: "
+              + repr(verif_q[:60]).encode("ascii", "replace").decode()
+              + " -> "
+              + repr(repaired[:60]).encode("ascii", "replace").decode())
+
+    return repaired
 
 
 # ---------------------------------------------------------------------------
@@ -184,7 +364,11 @@ def _decompose(answer: str, docs: list[dict], question: str = "") -> list[Claim]
 
         class _ClaimItem(BaseModel):
             text:           str = Field(..., description="Khẳng định thực tế từ câu trả lời")
-            verification_q: str = Field(..., description="Câu hỏi xác minh khẳng định này")
+            verification_q: str = Field(..., description="Câu hỏi xác minh tự chứa đủ thông tin")
+            importance:     str = Field(
+                "standard",
+                description="'critical' | 'standard' | 'ancillary' — mức độ quan trọng của khẳng định"
+            )
 
         class _ClaimList(BaseModel):
             claims: list[_ClaimItem] = Field(
@@ -210,8 +394,17 @@ def _decompose(answer: str, docs: list[dict], question: str = "") -> list[Claim]
             )},
         ])
 
-        return [Claim(text=c.text, verification_q=c.verification_q)
-                for c in result.claims[:_MAX_CLAIMS]]
+        _VALID_IMP = {"critical", "standard", "ancillary"}
+        return [
+            Claim(
+                text           = c.text,
+                verification_q = _repair_verif_q(
+                    c.verification_q, c.text, answer, question,
+                ),
+                importance     = c.importance if c.importance in _VALID_IMP else "standard",
+            )
+            for c in result.claims[:_MAX_CLAIMS]
+        ]
 
     except Exception as exc:
         print(f"[cove] decompose failed: {exc}")
@@ -219,17 +412,16 @@ def _decompose(answer: str, docs: list[dict], question: str = "") -> list[Claim]
 
 
 # ---------------------------------------------------------------------------
-# Step 2: verify each claim via reranked-evidence + NLI
+# Step 2: verify each claim via reranked evidence + LLM judgment
 # ---------------------------------------------------------------------------
 
 def _select_evidence(query: str, docs: list[dict], k: int = 3) -> list[dict]:
-    """Pick the k documents most relevant to `query` for use as the NLI premise.
+    """Pick the k documents most relevant to `query` for use as the verification premise.
 
     Uses the CrossEncoder reranker (query–document relevance) rather than BM25
     bag-of-words overlap — whitespace BM25 is weak on Vietnamese and often misses
-    the chunk that actually contains the claim's source article, which then makes
-    the NLI model false-contradict a correct claim. Falls back to BM25 if the
-    reranker is unavailable, so verification never crashes.
+    the chunk that actually contains the claim's source article. Falls back to
+    BM25 if the reranker is unavailable, so verification never crashes.
     """
     if not docs:
         return []
@@ -242,59 +434,113 @@ def _select_evidence(query: str, docs: list[dict], k: int = 3) -> list[dict]:
         return [{"page_content": r.page_content, "metadata": r.metadata} for r in ranked]
     except Exception as exc:
         print(f"[cove] reranker evidence selection failed, using BM25: {exc}")
-        from src.agents.faithfulness import _bm25_rank_docs
         return _bm25_rank_docs(query, docs, k=k)
 
 
-def _verify_claim(claim: Claim, docs: list[dict]) -> Claim:
-    """
-    Check one claim by:
-      a) Rank the retrieved docs by BM25-style overlap with the VERIFICATION
-         QUESTION (not the claim text). Using the question gives better
-         evidence selection — the question is formulated specifically to test
-         the claim, so matching docs answer it directly.
-      b) NLI check: does the top-k evidence entail the claim?
-      c) Record all three NLI scores so _revise() can distinguish:
-           • high contradiction → answer conflicts with the law
-           • high neutral       → claim not found in retrieved docs
-           • high entailment    → claim is supported
+def _verify_claim(claim: Claim, docs: list[dict], question: str = "") -> Claim:
+    """Check one claim against retrieved evidence using LLM judgment.
+
+    Three improvements over the baseline single-word verifier:
+
+    #3 — Question context: the original user question is included in the
+         verification prompt so the LLM can resolve contextual contradictions
+         (e.g. "doanh nghiệp tư nhân có tư cách pháp nhân không?" makes the
+         contradiction obvious only when the question is visible).
+
+    #4 — Hybrid evidence query: evidence retrieval uses
+         `question + claim.text + verification_q` instead of verification_q
+         alone, reducing the cascade where a single decomposition error
+         contaminates both retrieval and the subsequent verdict.
+
+    #2 + #9 — Structured verdict + reason: the LLM returns
+         {"verdict": "…", "reason": "…"} instead of a single word. The
+         chain-of-thought required to produce a Vietnamese citation snippet
+         dramatically improves verdict consistency and makes every decision
+         auditable. The `reason` is stored on the claim for the XAI panel.
+
+    Fails CLOSED: any exception leaves both flags False → status = 'not_proven'
+    (the safe path for legal QA; a false 'supported' is worse than a false flag).
     """
     try:
-        from src.agents.faithfulness import (
-            _get_model, _get_label_indices, _DEFAULT_MODEL,
-        )
+        # #4: Hybrid evidence query — combines all context signals so a single
+        # decomposition error does not corrupt the entire retrieval chain.
+        hybrid_q = " ".join(filter(None, [question, claim.text, claim.verification_q]))
+        top_docs = _select_evidence(hybrid_q, docs, k=3)
 
-        # Step a — evidence selection. Use the CrossEncoder reranker (not BM25
-        # bag-of-words) so the premise actually contains the claim's source
-        # provision: if the right article isn't in the premise, the NLI model
-        # tends to false-CONTRADICT a correct claim instead of saying neutral.
-        top_docs = _select_evidence(claim.verification_q, docs, k=3)
-        budget   = max(200, _MAX_EVIDENCE_CHARS // max(len(top_docs), 1))
-        evidence = " ".join(d["page_content"][:budget] for d in top_docs)
+        # Weight the highest-ranked doc more heavily (50 / 30 / 20 split).
+        # Equal budgets dilute the most relevant chunk and risk cutting off
+        # enumerated lists that appear mid-sentence in Điều 1-style articles.
+        _BUDGETS = [
+            int(_MAX_EVIDENCE_CHARS * 0.50),
+            int(_MAX_EVIDENCE_CHARS * 0.30),
+            int(_MAX_EVIDENCE_CHARS * 0.20),
+        ]
+        evidence = " ".join(
+            d["page_content"][:_BUDGETS[i]] for i, d in enumerate(top_docs)
+        )
         claim.evidence = evidence[:_MAX_EVIDENCE_CHARS]
 
-        # Step b/c — NLI: all three scores
-        model = _get_model(_DEFAULT_MODEL)
-        ent_idx, neu_idx, con_idx = _get_label_indices(model)
-        row = model.predict([(evidence, claim.text)], apply_softmax=True)[0]
+        from src.llm import get_llm
+        from pydantic import BaseModel as _PBM, Field as _PF
 
-        claim.entailment    = round(float(row[ent_idx]), 3)
-        claim.neutral       = round(float(row[neu_idx]), 3)
-        claim.contradiction = round(float(row[con_idx]), 3)
-        # Supported = entailment is the NLI model's predicted class (argmax),
-        # not an arbitrary probability cutoff. Matches Claim.status.
-        claim.supported = (claim.entailment >= claim.neutral
-                           and claim.entailment >= claim.contradiction)
+        # #2 + #9: structured output forces chain-of-thought before the label.
+        class _VerdictResult(_PBM):
+            verdict: str = _PF(
+                ...,
+                description="Exactly one of: supported, contradicted, not_proven",
+            )
+            reason: str = _PF(
+                ...,
+                description=(
+                    "Giải thích ngắn bằng tiếng Việt (≤120 ký tự) "
+                    "trích dẫn đoạn bằng chứng ủng hộ phán quyết"
+                ),
+            )
+
+        llm    = get_llm().with_structured_output(_VerdictResult)
+        result = llm.invoke([
+            {"role": "system", "content": (
+                "Bạn là chuyên gia pháp lý Việt Nam. "
+                "Dựa vào bằng chứng được cung cấp, hãy phân loại khẳng định sau "
+                "thành đúng một trong ba loại:\n"
+                "  supported    — bằng chứng ủng hộ khẳng định, kể cả gián tiếp. "
+                "Lưu ý: nếu khẳng định đề cập một mục trong danh sách liệt kê và "
+                "bằng chứng liệt kê danh sách đó (dù không đầy đủ), hãy phân loại "
+                "là 'supported'.\n"
+                "  contradicted — bằng chứng trực tiếp mâu thuẫn với khẳng định, "
+                "HOẶC có mâu thuẫn thời gian rõ ràng (ví dụ: khẳng định rằng một Nghị "
+                "định/Thông tư ban hành năm 20XX đã sửa đổi một Luật được ban hành năm "
+                "20YY trong đó XX < YY là không thể vì văn bản sửa đổi không thể ra đời "
+                "trước văn bản được sửa đổi).\n"
+                "  not_proven   — bằng chứng không đề cập đến khẳng định này\n"
+                "Trả về JSON với hai trường: 'verdict' (một trong ba nhãn) và "
+                "'reason' (trích dẫn ≤120 ký tự bằng tiếng Việt giải thích phán quyết)."
+            )},
+            # #3: include original question so contextual contradictions are visible
+            {"role": "user", "content": (
+                (f"Câu hỏi gốc: {question}\n\n" if question else "") +
+                f"Bằng chứng:\n{evidence}\n\n"
+                f"Khẳng định: {claim.text}\n\n"
+                f"Phân loại:"
+            )},
+        ])
+
+        raw = (result.verdict or "").strip().lower().split()[0]
+        if raw.startswith("support"):
+            verdict = "supported"
+        elif raw.startswith("contradict"):
+            verdict = "contradicted"
+        else:
+            verdict = "not_proven"
+
+        claim.supported    = (verdict == "supported")
+        claim.contradicted = (verdict == "contradicted")
+        claim.reason       = (result.reason or "")[:120]
 
     except Exception as exc:
         print(f"[cove] verify_claim failed for '{claim.text[:40]}…': {exc}")
-        # Fail CLOSED: an unverifiable claim must never count as supported. For
-        # legal QA a false "verified" is far worse than an unnecessary flag.
-        # Force neutral so argmax → 'not_proven' (the safe no-evidence path).
         claim.supported    = False
-        claim.entailment   = 0.0
-        claim.contradiction = 0.0
-        claim.neutral      = 1.0
+        claim.contradicted = False
 
     return claim
 
@@ -306,12 +552,11 @@ def _verify_claim(claim: Claim, docs: list[dict]) -> Claim:
 def _annotate(answer: str, claims: list[Claim]) -> str:
     """Deterministically append a CoVe verification note to the answer.
 
-    NLI is advisory here: it only LABELS each claim (supported / not_proven /
-    contradicted). We never rewrite the answer with the LLM (which risks turning
-    a correct answer into a defensive non-answer). Instead we keep the original
-    answer verbatim and list the claims NOT grounded in the retrieved documents —
-    this is CoVe's defence against ungrounded / "evidence-does-not-exist" claims:
-    they are surfaced for the reader, not silently presented as fact.
+    Verification is advisory: it LABELS each claim (supported / not_proven /
+    contradicted) but never rewrites the answer (which risks turning a correct
+    answer into a defensive non-answer). Instead we keep the original answer
+    verbatim and list the claims NOT grounded in the retrieved documents —
+    surfaced for the reader, not silently presented as fact.
     """
     not_proven   = [c for c in claims if c.status == "not_proven"]
     contradicted = [c for c in claims if c.status == "contradicted"]
@@ -337,12 +582,18 @@ def _revise(
     claims:   list[Claim],
     docs:     list[dict],
 ) -> str:
-    """Ask the LLM to rewrite the answer with unverified claims flagged."""
+    """Restructure the answer so that only ✅ supported claims appear in the main
+    body. All ⚠️ not-proven and ❌ contradicted claims are moved to an explicit
+    footnote section at the end of the response.
+
+    Returns the original string unchanged on any exception (caller detects this
+    and falls back to _annotate()).
+    """
     try:
         from src.llm import get_llm
 
-        # Three-way summary driven by the NLI predicted class (Claim.status),
-        # so the flags and the metric can never disagree.
+        # Three-way summary driven by Claim.status (LLM judgment),
+        # passed verbatim to _REVISE_SYSTEM as the restructuring instruction.
         def _claim_label(c: Claim) -> str:
             s = c.status
             if s == "supported":
@@ -414,8 +665,9 @@ def chain_of_verification(
     if not claims:
         return CoVeResult(original_answer=answer, verified_answer=answer)
 
-    # Step 2 — verify each claim (NLI, no extra retrieval)
-    claims = [_verify_claim(c, docs) for c in claims]
+    # Step 2 — verify each claim (LLM judgment, no extra retrieval)
+    # Pass the original question so contextual contradictions are visible (#3).
+    claims = [_verify_claim(c, docs, question=question) for c in claims]
 
     n_unverified   = sum(1 for c in claims if not c.supported)
     n_contradicted = sum(1 for c in claims if c.status == "contradicted")
@@ -432,11 +684,15 @@ def chain_of_verification(
             **agg,
         )
 
-    # Step 3 — DEFAULT: deterministically annotate the answer with the claims not
-    # grounded in the documents (NLI advisory only — no LLM rewrite). The legacy
-    # LLM rewrite is gated behind ENABLE_REWRITE and only runs on contradictions.
-    if ENABLE_REWRITE and n_contradicted > 0:
+    # Step 3 — restructure the answer so only ✅ supported claims remain in the
+    # main body; all ⚠️ / ❌ claims move to a labelled footnote.
+    # Falls back to deterministic _annotate() when ENABLE_REWRITE is off or the
+    # LLM rewrite call fails (revise() already returns original on exception).
+    if ENABLE_REWRITE:
         verified = _revise(answer, question, claims, docs)
+        # If revise returned unmodified text (LLM call failed), still annotate
+        if verified.strip() == answer.strip():
+            verified = _annotate(answer, claims)
     else:
         verified = _annotate(answer, claims)
     revision_made = verified.strip() != answer.strip()

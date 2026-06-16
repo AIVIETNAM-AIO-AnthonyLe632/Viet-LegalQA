@@ -12,15 +12,15 @@ BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8001").rstrip("/")
 # naive / hybrid / reranker are fast (dense/BM25 only, no graph work).
 # graph / ppr / agentic chain: graph traversal → up to k parent-expansion
 # Chroma lookups → LLM generation with wide context → CoVe (2 LLM calls +
-# N NLI checks) → faithfulness NLI.  With k=20 this can exceed 6 minutes.
+# N NLI checks).  With k=20 this can exceed 6 minutes.
 #
 # Base seconds per strategy:
 _TIMEOUT_BY_STRATEGY: dict[str, int] = {
     "naive":    120,   # dense only — fast
     "hybrid":   150,   # BM25 + dense + RRF
     "reranker": 200,   # hybrid + CrossEncoder reranker
-    "graph":    480,   # graph BFS + parent expansion + CoVe + NLI
-    "ppr":      480,   # PageRank + parent expansion + CoVe + NLI
+    "graph":    480,   # graph BFS + parent expansion + CoVe
+    "ppr":      480,   # PageRank + parent expansion + CoVe
     "agentic":  480,   # intent routing → may hit graph/reranker path
 }
 _DEFAULT_TIMEOUT = 300   # fallback for unknown strategies
@@ -82,7 +82,6 @@ def run_benchmark(
     ndcg_k:             int,
     use_ragas:          bool = False,
     per_type_breakdown: bool = False,
-    check_faithfulness: bool = False,
 ) -> dict:
     try:
         r = requests.post(
@@ -94,7 +93,6 @@ def run_benchmark(
                 "ndcg_k":              ndcg_k,
                 "use_ragas":           use_ragas,
                 "per_type_breakdown":  per_type_breakdown,
-                "check_faithfulness":  check_faithfulness,
             },
             timeout=600,
         )

@@ -20,7 +20,6 @@ Metrics computed per strategy
 
 Optional metrics (require LLM answer generation)
 -------------------------------------------------
-  avg_faithfulness_nli — custom NLI faithfulness gate score (mDeBERTa)
   ragas_*              — RAGAS: faithfulness, response_relevancy, context_precision
 """
 from __future__ import annotations
@@ -104,48 +103,75 @@ def _retrieve_ppr(query: str, k: int = 5) -> list[Document]:
 
 
 def _retrieve_agentic(query: str, k: int = 5) -> list[Document]:
-    """Classify query type, route to the optimal retrieval path, retry on poor results."""
+    """Production-faithful agentic retrieval.
+
+    Previously this used raw keyword matching for intent routing and omitted
+    citation-first augmentation, so benchmark numbers did not reflect the served
+    system. This version mirrors query.py::_agentic_retrieve exactly:
+      - Intent comes from analyze_query() (LLM + rule fallback), not keywords.
+      - Citation-first BM25 augmentation is included.
+      - analysis is passed to is_compound() and decompose_retrieve() so compound
+        detection uses entity counts from query understanding.
+      - analysis.temporal is forwarded to apply_temporal().
+
+    SYNC NOTE: keep the routing logic here aligned with _agentic_retrieve() in
+    src/api/routers/query.py. The benchmark intentionally omits the trace list
+    (no API response needed) but is otherwise identical.
+    """
+    from src.agents.query_understanding import analyze_query
     from src.retrieval.dense import dense_search
-    from src.retrieval.graph import graph_search
+    from src.retrieval.decompose import decompose_retrieve, is_compound
+    from src.retrieval.filters import (
+        apply_temporal, dedup_docs, doc_number_citations,
+        has_doc_number, scope_authority_reorder,
+    )
     from src.retrieval.hybrid import hybrid_search
-    from src.retrieval.ppr import ppr_search
     from src.retrieval.reranker import rerank
     from src.tools.retrieval_tools import _get_bm25, _get_graph, _get_store
 
-    from src.retrieval.decompose import is_compound
-    store = _get_store()
-    bm25  = _get_bm25()
-    graph = _get_graph()
-    q_lower  = query.lower()
-    compound = is_compound(query)
+    store    = _get_store()
+    bm25     = _get_bm25()
+    analysis = analyze_query(query)
+    intent   = analysis.intent
+    compound = is_compound(query, analysis)
 
-    if (not compound) and any(kw in q_lower for kw in
-            ["sửa đổi", "thay thế", "bãi bỏ", "tham chiếu", "được quy định tại"]):
-        # single citation-chain → PPR (graph-proximity ranking), BFS fallback.
-        # (Compound multi-facet questions fall through to decomposition below.)
-        docs = ppr_search(store, graph, query, k=k, initial_k=3)
+    # Explicit document-number citations warrant an exact BM25 lookup regardless
+    # of intent — dense similarity dilutes exact citation numbers.
+    cite_refs = doc_number_citations(analysis.citations)
+
+    if intent == "multi_hop" and not compound:
+        from src.retrieval.graph import graph_search
+        from src.retrieval.ppr import ppr_search
+        docs = ppr_search(store, _get_graph(), query, k=k, initial_k=3)
         if len(docs) < 2:
-            docs = graph_search(store, graph, query, k=k, initial_k=3, max_hops=2)
-    elif any(kw in q_lower for kw in ["còn hiệu lực", "hết hiệu lực", "sau năm", "trước năm", "từ ngày"]):
-        docs = hybrid_search(store, bm25, query, k=k)
-    else:
-        # factual / reasoning → decompose-if-compound, then ADAPTIVE retrieve + rerank:
-        # dense for conceptual queries (BM25 keyword noise hurts them), hybrid
-        # only when a citation/số hiệu is present (dense can't match it).
-        from src.retrieval.decompose import decompose_retrieve
-        from src.retrieval.filters import has_doc_number, scope_authority_reorder
+            docs = graph_search(store, _get_graph(), query, k=k, initial_k=3, max_hops=2)
 
-        def _adaptive_rerank(q: str, k: int):
-            pool = max(config.retrieval.rerank_candidates, k)
-            if has_doc_number(q):
-                cands = hybrid_search(store, bm25, q, k=pool)
-            else:
-                cands = dense_search(store, q, k=pool)
-            reranked = rerank(q, cands, k=pool)
-            return scope_authority_reorder(q, reranked)[:k]
+    elif intent == "temporal":
+        candidates = hybrid_search(store, bm25, query, k=max(k * 3, k))
+        docs = apply_temporal(candidates, analysis.temporal, k=k)
 
-        docs = decompose_retrieve(query, _adaptive_rerank, k=k)
+    else:  # factual | reasoning → adaptive retrieve + rerank (+ decompose if compound)
+        def _adaptive_rerank(q: str, k: int) -> list[Document]:
+            pool  = max(config.retrieval.rerank_candidates, k)
+            cands = hybrid_search(store, bm25, q, k=pool) if has_doc_number(q) \
+                    else dense_search(store, q, k=pool)
+            try:
+                ranked = rerank(q, cands, k=pool)
+                return scope_authority_reorder(q, ranked)[:k]
+            except Exception as exc:
+                print(f"[benchmark agentic] rerank failed, using candidates: {exc}")
+                return cands[:k]
 
+        docs = decompose_retrieve(query, _adaptive_rerank, k=k, analysis=analysis)
+
+    # Citation-first augmentation: prepend exact BM25 hits for named văn bản so
+    # they surface ahead of intent-routed semantic results.
+    if cite_refs:
+        from src.retrieval.bm25 import bm25_search
+        cite_hits = bm25_search(bm25, " ".join(cite_refs), k=k)
+        docs = dedup_docs(cite_hits, docs, k=max(k, len(docs)))
+
+    # Safety fallback (matches production router).
     if len(docs) < 2:
         docs = dense_search(store, query, k=k)
     return docs
@@ -190,7 +216,6 @@ def run_benchmark(
     sample_n: int | None = None,
     use_ragas: bool = False,
     per_type_breakdown: bool = False,
-    check_faithfulness: bool = False,
     judge_correctness: bool = False,
     labeled_only: bool = True,
     subset: str | None = None,
@@ -206,7 +231,6 @@ def run_benchmark(
     sample_n         : limit gold queries (None = all)
     use_ragas        : generate answers and run RAGAS faithfulness/relevancy
     per_type_breakdown: compute separate metric averages per query_type
-    check_faithfulness: run our custom NLI faithfulness gate on generated answers
     labeled_only     : keep only entries with a non-empty expected_doc_ids.
                        IR metrics (recall/ndcg/mrr/precision/map) are 0.0 by
                        definition when no relevant IDs exist, so including
@@ -258,7 +282,7 @@ def run_benchmark(
 
     selected = strategies or list(STRATEGIES.keys())
     # Need LLM answers if any generation-dependent option is on
-    need_answers = use_ragas or check_faithfulness or judge_correctness
+    need_answers = use_ragas or judge_correctness
 
     all_results: dict[str, dict] = {}
     csv_rows:    list[dict]      = []
@@ -273,7 +297,6 @@ def run_benchmark(
 
         per_query:    list[dict[str, float]] = []
         latencies:    list[float]            = []
-        faith_scores: list[float]            = []
         correctness:  list[float]            = []   # LLM-judge answer-correctness
         per_type:     dict[str, list[dict]]  = {}   # query_type → [per-query metrics]
 
@@ -317,19 +340,6 @@ def run_benchmark(
             if per_type_breakdown:
                 per_type.setdefault(query_type, []).append(q_metrics)
 
-            # ── Custom NLI faithfulness ───────────────────────────────────────
-            if check_faithfulness and answer:
-                try:
-                    from src.agents.faithfulness import check_faithfulness as _check_faith
-                    docs_list = [
-                        {"page_content": d.page_content, "metadata": d.metadata}
-                        for d in docs
-                    ]
-                    faith_res = _check_faith(answer, docs_list)
-                    faith_scores.append(faith_res.score)
-                except Exception as exc:
-                    print(f"  [benchmark] faithfulness check failed: {exc}")
-
             # ── LLM-judge answer correctness (needs a reference answer) ──────
             if judge_correctness and answer:
                 reference = entry.get("answer_ground_truth", "")
@@ -354,11 +364,6 @@ def run_benchmark(
         summary["avg_latency_ms"] = (
             sum(latencies) / len(latencies) if latencies else 0.0
         )
-
-        if faith_scores:
-            summary["avg_faithfulness_nli"] = round(
-                sum(faith_scores) / len(faith_scores), 4
-            )
 
         if correctness:
             # Averaged over the (currently few) rows that have a reference answer.
@@ -420,6 +425,100 @@ def run_benchmark(
          for k, v in all_results.items()}
     )
     return all_results
+
+
+# ---------------------------------------------------------------------------
+# Intent-classification accuracy (the hidden single point of failure)
+# ---------------------------------------------------------------------------
+# Query understanding routes EVERYTHING; a wrong intent sends the query down the
+# wrong retrieval path. Yet intent was previously unmeasured. This scores
+# analyze_query().intent against the gold `query_type` label and prints a
+# confusion matrix, so the most upstream module finally has a number.
+#
+# Independent of retrieval: needs only the LLM (use_llm=True) — no Chroma/graph —
+# or runs fully offline against the rule-based fallback (use_llm=False).
+
+def evaluate_intent_accuracy(
+    gold_path: str | None = None,
+    use_llm: bool = True,
+    sample_n: int | None = None,
+) -> dict:
+    """Score intent classification against gold `query_type`.
+
+    Returns {accuracy, n, per_class:{label:{precision,recall,support}},
+             confusion:{gold:{pred:count}}, mode}. Entries without a recognised
+    gold query_type are skipped.
+    """
+    from collections import defaultdict
+    from src.agents.query_understanding import analyze_query
+
+    _LABELS = ("factual", "multi_hop", "temporal", "reasoning")
+    entries = load_gold_set(gold_path or config.evaluation.gold_set_path)
+    entries = [e for e in entries if e.get("query_type") in _LABELS]
+    if sample_n:
+        entries = entries[:sample_n]
+    if not entries:
+        raise ValueError("No gold entries with a recognised query_type to score.")
+
+    mode = "LLM" if use_llm else "rule-based"
+    print(f"\n[intent] scoring {len(entries)} queries ({mode} classifier)…", flush=True)
+
+    confusion: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    n_correct = 0
+    for e in entries:
+        gold = e["query_type"]
+        try:
+            pred = analyze_query(e["question"], use_llm=use_llm).intent
+        except Exception as exc:
+            print(f"  [intent] analyze failed ({exc}); counting as 'error'")
+            pred = "error"
+        confusion[gold][pred] += 1
+        n_correct += int(pred == gold)
+
+    n = len(entries)
+    accuracy = round(n_correct / n, 4) if n else 0.0
+
+    # Per-class precision / recall from the confusion matrix.
+    per_class: dict[str, dict] = {}
+    for label in _LABELS:
+        support = sum(confusion[label].values()) if label in confusion else 0  # gold count
+        tp      = confusion.get(label, {}).get(label, 0)
+        pred_ct = sum(confusion[g].get(label, 0) for g in confusion)
+        precision = round(tp / pred_ct, 4) if pred_ct else 0.0
+        recall    = round(tp / support, 4) if support else 0.0
+        if support or pred_ct:
+            per_class[label] = {"precision": precision, "recall": recall, "support": support}
+
+    result = {
+        "accuracy":  accuracy,
+        "n":         n,
+        "mode":      mode,
+        "per_class": per_class,
+        "confusion": {g: dict(p) for g, p in confusion.items()},
+    }
+    _print_intent_report(result)
+    return result
+
+
+def _print_intent_report(r: dict) -> None:
+    preds = sorted({p for row in r["confusion"].values() for p in row})
+    name_w = max([len("gold\\pred")] + [len(g) for g in r["confusion"]] + [8])
+    print("\n" + "=" * 60)
+    print(f"INTENT CLASSIFICATION — accuracy {r['accuracy']:.1%} "
+          f"({r['n']} queries, {r['mode']})")
+    print("=" * 60)
+    header = f"{'gold\\pred':<{name_w}}" + "".join(f"{p:>12}" for p in preds)
+    print(header)
+    for gold in sorted(r["confusion"]):
+        row = f"{gold:<{name_w}}" + "".join(
+            f"{r['confusion'][gold].get(p, 0):>12}" for p in preds
+        )
+        print(row)
+    print("-" * 60)
+    for label, m in r["per_class"].items():
+        print(f"  {label:<10} P={m['precision']:.2f}  R={m['recall']:.2f}  "
+              f"(support {m['support']})")
+    print("=" * 60 + "\n")
 
 
 # ---------------------------------------------------------------------------

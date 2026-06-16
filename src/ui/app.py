@@ -1,4 +1,4 @@
-"""Gradio UI for the AIO Agentic RAG system."""
+"""Gradio UI for the Vietnamese Law Agentic RAG QnA system."""
 from __future__ import annotations
 
 import sys
@@ -44,10 +44,6 @@ _INTENT_EMOJI = {
     "temporal":  "📅",
     "reasoning": "🧠",
 }
-
-# NLI sentence threshold — keep in sync with faithfulness.py
-_NLI_THRESHOLD = 0.40
-
 
 # ---------------------------------------------------------------------------
 # Formatting helpers — trace, analysis, status bar
@@ -124,11 +120,6 @@ def _format_info(result: dict) -> str:
     else:
         parts.append(f"✅ answered — {reason}" if reason else "✅ answered")
 
-    # Faithfulness is now ADVISORY — labelled as such so it isn't read as the gate.
-    fs = result.get("faithfulness_score")
-    if fs is not None:
-        parts.append(f"faithfulness(adv) {fs:.0%}")
-
     sr = result.get("cove_support_rate")
     if sr is not None:
         nc = result.get("cove_n_contradicted") or 0
@@ -141,207 +132,63 @@ def _format_info(result: dict) -> str:
 # XAI helpers
 # ---------------------------------------------------------------------------
 
-def _format_faithfulness_xai(result: dict) -> str:
-    """
-    Render a colour-coded per-sentence NLI breakdown as HTML.
-
-    Each sentence gets a coloured card showing:
-      • green  ✅ — entailment ≥ threshold  (grounded)
-      • amber  ⚠️ — high neutral            (claim not found in docs)
-      • red    ❌ — high contradiction      (claim conflicts with docs)
-
-    A stacked bar visualises the three-way NLI probability distribution.
-    """
-    nli_detail = result.get("nli_detail", [])
-    if not nli_detail:
-        return (
-            "<div style='color:#94a3b8;font-style:italic;padding:8px'>"
-            "No faithfulness detail available — run a query first.</div>"
-        )
-
-    faith_score  = result.get("faithfulness_score") or 0.0
-    avg_con      = result.get("avg_contradiction") or 0.0
-    avg_neu      = result.get("avg_neutral") or 0.0
-    abstained    = result.get("abstained", False)
-    n_pass       = sum(1 for d in nli_detail if d.get("passed"))
-    n_total      = len(nli_detail)
-
-    # ── Header ──────────────────────────────────────────────────────────────
-    if abstained:
-        score_color, score_label = "#ef4444", "⛔ ABSTAINED"
-    elif faith_score >= 0.7:
-        score_color, score_label = "#22c55e", "✅ FAITHFUL"
-    elif faith_score >= 0.4:
-        score_color, score_label = "#f59e0b", "⚠️ PARTIAL"
-    else:
-        score_color, score_label = "#ef4444", "❌ LOW"
-
-    abstain_note = (
-        "<br><span style='color:#ef4444;font-size:0.85em'>"
-        "→ Answer withheld — replaced with refusal message</span>"
-        if abstained else ""
-    )
-
-    # Explanation of why the score is what it is
-    if avg_con > 0.3:
-        why = (
-            f"<span style='color:#ef4444'>High avg contradiction ({avg_con:.2f}) "
-            "— answer may conflict with retrieved documents.</span>"
-        )
-    elif avg_neu > 0.6:
-        why = (
-            f"<span style='color:#f59e0b'>High avg neutral ({avg_neu:.2f}) "
-            "— most sentences lack direct supporting evidence in retrieved docs.</span>"
-        )
-    elif faith_score >= 0.7:
-        why = "<span style='color:#22c55e'>Most sentences are entailed by retrieved documents.</span>"
-    else:
-        why = (
-            f"<span style='color:#94a3b8'>"
-            f"{n_pass}/{n_total} sentences passed the entailment threshold ({_NLI_THRESHOLD}).</span>"
-        )
-
-    header = f"""
-    <div style="margin-bottom:14px;padding:12px 16px;background:#1e293b;
-                border-radius:8px;font-family:system-ui,sans-serif;font-size:0.85em;
-                border:1px solid #334155">
-      <div style="margin-bottom:6px">
-        <span style="color:{score_color};font-weight:700;font-size:1.15em">{score_label} {faith_score:.0%}</span>
-        &nbsp;&nbsp;
-        <span style="color:#94a3b8">{n_pass}/{n_total} sentences grounded</span>
-        &nbsp;·&nbsp;
-        <span style="color:#ef4444" title="avg contradiction">con={avg_con:.2f}</span>
-        &nbsp;·&nbsp;
-        <span style="color:#64748b" title="avg neutral">neu={avg_neu:.2f}</span>
-        {abstain_note}
-      </div>
-      <div style="font-size:0.82em">{why}</div>
-    </div>
-    """
-
-    # ── Per-sentence cards ───────────────────────────────────────────────────
-    cards = ""
-    for item in nli_detail:
-        ent    = item.get("entailment", 0.0)
-        neu    = item.get("neutral",    0.0)
-        con    = item.get("contradiction", 0.0)
-        passed = item.get("passed", False)
-        sent   = item.get("sentence", "")
-
-        if passed:
-            border, icon, reason, bg = "#22c55e", "✅", "grounded", "rgba(34,197,94,0.07)"
-        elif con > 0.50:
-            border, icon, reason, bg = "#ef4444", "❌", "contradicts docs", "rgba(239,68,68,0.07)"
-        elif con > 0.25:
-            border, icon, reason, bg = "#f97316", "⚠️", "weak contradiction", "rgba(249,115,22,0.07)"
-        else:
-            border, icon, reason, bg = "#f59e0b", "⚠️", "no evidence found", "rgba(245,158,11,0.07)"
-
-        # Stacked bar: entailment=green | neutral=slate | contradiction=red
-        pct_e = max(1, int(ent * 100))
-        pct_n = max(1, int(neu * 100))
-        pct_c = max(1, int(con * 100))
-        # Escape user/LLM-generated text before embedding in raw HTML — Vietnamese
-        # legal text frequently contains '&', '<', '>', quotes (citation marks,
-        # OCR artefacts) which would otherwise break the DOM and blank the panel.
-        sent_raw     = (sent[:200] + "…") if len(sent) > 200 else sent
-        sent_display = html.escape(sent_raw)
-
-        cards += f"""
-        <div style="margin:5px 0;padding:10px 13px;background:{bg};
-                    border-left:3px solid {border};border-radius:5px;
-                    font-family:system-ui,sans-serif">
-          <div style="font-size:0.78em;color:#94a3b8;margin-bottom:5px">
-            {icon} <strong style="color:{border}">{reason}</strong>
-            &nbsp;·&nbsp;
-            <span title="entailment"  style="color:#22c55e">ent={ent:.3f}</span>
-            <span title="neutral"     style="color:#64748b"> neu={neu:.3f}</span>
-            <span title="contradiction" style="color:#ef4444"> con={con:.3f}</span>
-          </div>
-          <div style="font-size:0.875em;color:#e2e8f0;line-height:1.45;margin-bottom:7px">{sent_display}</div>
-          <div style="height:5px;border-radius:3px;background:#0f172a;overflow:hidden;display:flex"
-               title="green=entailment  grey=neutral  red=contradiction">
-            <div style="width:{pct_e}%;background:#22c55e"></div>
-            <div style="width:{pct_n}%;background:#475569"></div>
-            <div style="width:{pct_c}%;background:#ef4444"></div>
-          </div>
-          <div style="font-size:0.65em;color:#475569;margin-top:3px">
-            <span style="color:#22c55e">■</span> entailment &nbsp;
-            <span style="color:#475569">■</span> neutral &nbsp;
-            <span style="color:#ef4444">■</span> contradiction
-          </div>
-        </div>
-        """
-
-    legend = f"""
-    <div style="margin-top:12px;font-size:0.72em;color:#64748b;padding:7px 12px;
-                background:#0f172a;border-radius:5px;font-family:monospace">
-      <strong>Threshold:</strong> entailment ≥ {_NLI_THRESHOLD} → grounded &nbsp;|&nbsp;
-      ✅ supported &nbsp; ⚠️ no evidence (neutral) &nbsp; ❌ contradicts docs &nbsp;|&nbsp;
-      abstain if &lt; 30 % sentences grounded
-    </div>
-    """
-
-    return header + cards + legend
-
-
 def _format_cove_xai(result: dict) -> pd.DataFrame:
-    """
-    Build CoVe claim-level analysis DataFrame.
-    Columns: Status | Claim | Ent | Neu | Con | Verification Question
+    """Build CoVe claim-level analysis DataFrame.
+
+    Columns: Importance | Status | Claim | Verification Question | Reason
+    The Reason column surfaces the LLM's citation snippet so users can audit
+    why a verdict was reached without re-reading the raw evidence (#2 / #9).
     """
     claims = result.get("cove_claims", [])
     if not claims:
         return pd.DataFrame(
-            columns=["Status", "Claim", "Ent", "Neu", "Con", "Verification Question"]
+            columns=["Importance", "Status", "Claim", "Verification Question", "Reason"]
         )
 
-    # Canonical status comes from the backend (cove.Claim.status):
-    #   supported | contradicted | not_proven
-    # Fall back to deriving it locally for older responses without the field.
     _STATUS_LABEL = {
         "supported":    "✅ Supported",
         "contradicted": "❌ Contradicted",
         "not_proven":   "⚠️ No evidence",
     }
+    _IMP_LABEL = {
+        "critical":  "🔴 Critical",
+        "standard":  "🟡 Standard",
+        "ancillary": "⬜ Ancillary",
+    }
 
     rows = []
     for c in claims:
-        ent       = c.get("entailment",    0.0)
-        neu       = c.get("neutral",       0.0)
-        con       = c.get("contradiction", 0.0)
-        supported = c.get("supported",     False)
-
         backend_status = c.get("status")
         if backend_status in _STATUS_LABEL:
             status = _STATUS_LABEL[backend_status]
-        elif supported:
+        elif c.get("supported"):
             status = "✅ Supported"
-        elif con > 0.50:
+        elif c.get("contradicted"):
             status = "❌ Contradicted"
         else:
             status = "⚠️ No evidence"
 
-        text = c.get("text", "")
-        vq   = c.get("verification_q", "")
+        importance = _IMP_LABEL.get(c.get("importance", "standard"), "🟡 Standard")
+        text   = c.get("text", "")
+        vq     = c.get("verification_q", "")
+        reason = c.get("reason", "")
         rows.append({
-            "Status":               status,
-            "Claim":                (text[:90] + "…") if len(text) > 90 else text,
-            "Ent":                  round(ent, 3),
-            "Neu":                  round(neu, 3),
-            "Con":                  round(con, 3),
+            "Importance":            importance,
+            "Status":                status,
+            "Claim":                 (text[:90] + "…") if len(text) > 90 else text,
             "Verification Question": (vq[:70] + "…") if len(vq) > 70 else vq,
+            "Reason":                (reason[:100] + "…") if len(reason) > 100 else reason,
         })
     return pd.DataFrame(rows)
 
 
 def _format_cove_summary(result: dict) -> str:
-    """Headline CoVe metrics: support rate, avg entailment, three-way counts.
+    """Headline CoVe metrics: support rate and three-way counts.
 
     Surfaces the distinction the old single `n_unverified` count hid:
-      ✅ supported   — entailed by retrieved docs
-      ⚠️ no evidence — docs are silent (not_proven)
-      ❌ contradicted — docs actively disprove the claim (legally critical)
+      ✅ supported   — LLM judged claim as grounded in retrieved docs
+      ⚠️ no evidence — docs don't address the claim (not_proven)
+      ❌ contradicted — LLM judged claim as conflicting with docs
     """
     claims = result.get("cove_claims", [])
     if not claims:
@@ -351,12 +198,12 @@ def _format_cove_summary(result: dict) -> str:
         )
 
     n_total = len(claims)
-    sr  = result.get("cove_support_rate")
-    ae  = result.get("cove_avg_entailment")
-    n_c = result.get("cove_n_contradicted")
+    sr   = result.get("cove_support_rate")
+    wsr  = result.get("cove_weighted_support_rate")
+    n_c  = result.get("cove_n_contradicted")
     n_np = result.get("cove_n_not_proven")
 
-    # Backward-compat: derive from per-claim statuses if aggregates absent.
+    # Derive from per-claim statuses if aggregates absent.
     if n_c is None or n_np is None:
         statuses = [c.get("status") for c in claims]
         n_c  = sum(s == "contradicted" for s in statuses)
@@ -364,23 +211,42 @@ def _format_cove_summary(result: dict) -> str:
     n_sup = n_total - n_c - n_np
     if sr is None:
         sr = n_sup / n_total if n_total else 0.0
-    if ae is None:
-        ae = sum(c.get("entailment", 0.0) for c in claims) / n_total
+
+    # Zero-support: no claim was grounded in the retrieved documents.
+    # Show an explicit "not in database" notice rather than a red "0 %" bar.
+    if n_sup == 0:
+        contra_str = f" · {n_c} contradicted" if n_c else ""
+        np_str     = f" · {n_np} no evidence" if n_np else ""
+        return (
+            "<div style='padding:8px 12px;background:#1e293b;border:1px solid #7f1d1d;"
+            "border-radius:6px;font-family:system-ui,sans-serif;font-size:0.85em'>"
+            "<span style='color:#ef4444;font-weight:700'>⚠️ Thông tin không có trong cơ sở dữ liệu</span>"
+            f"<span style='color:#94a3b8'> — 0 / {n_total} khẳng định được xác nhận"
+            f"{contra_str}{np_str}.</span>"
+            "</div>"
+        )
 
     col = "#22c55e" if sr >= 0.6 else ("#f59e0b" if sr >= 0.4 else "#ef4444")
     contra_note = (
         f"&nbsp;·&nbsp;<span style='color:#ef4444'>❌ {n_c} contradicted</span>"
         if n_c else ""
     )
+    # Show importance-weighted rate only when it meaningfully differs from the flat rate
+    wsr_note = ""
+    if wsr is not None and abs(wsr - sr) >= 0.05:
+        wsr_col = "#22c55e" if wsr >= 0.6 else ("#f59e0b" if wsr >= 0.4 else "#ef4444")
+        wsr_note = (
+            f"&nbsp;·&nbsp;<span style='color:{wsr_col}'>weighted {wsr:.0%}</span>"
+            f"<span style='color:#64748b;font-size:0.85em'> (critical×2)</span>"
+        )
     return f"""
     <div style="padding:8px 12px;background:#1e293b;border:1px solid #334155;
                 border-radius:6px;font-family:system-ui,sans-serif;font-size:0.85em">
       <span style="color:{col};font-weight:700">Support rate {sr:.0%}</span>
       <span style="color:#94a3b8"> ({n_sup}/{n_total} claims)</span>
-      &nbsp;·&nbsp;<span style="color:#94a3b8">avg entailment {ae:.2f}</span>
       &nbsp;·&nbsp;<span style="color:#22c55e">✅ {n_sup}</span>
       &nbsp;<span style="color:#f59e0b">⚠️ {n_np} no-evidence</span>
-      {contra_note}
+      {contra_note}{wsr_note}
     </div>
     """
 
@@ -477,7 +343,7 @@ def on_strategy_change(strategy: str) -> str:
 
 
 _EMPTY_COVE_DF = pd.DataFrame(
-    columns=["Status", "Claim", "Ent", "Neu", "Con", "Verification Question"]
+    columns=["Importance", "Status", "Claim", "Verification Question", "Reason"]
 )
 
 
@@ -485,7 +351,7 @@ def do_query(question: str, strategy: str, k: int):
     """
     Returns 8 values wired to Gradio outputs:
       answer, sources_df, info, trace_md, analysis_md,
-      faith_html, cove_df, docs_html
+      cove_summary, cove_df, docs_html
     """
     if not question.strip():
         empty = "*Please enter a question.*"
@@ -493,7 +359,6 @@ def do_query(question: str, strategy: str, k: int):
         return (
             "Please enter a question.",
             None, "", empty, empty,
-            run_first,        # faith_xai
             run_first,        # cove_summary
             _EMPTY_COVE_DF,   # cove_xai
             run_first,        # docs_xai
@@ -506,48 +371,44 @@ def do_query(question: str, strategy: str, k: int):
         err_html = f"<div style='color:#ef4444;padding:8px'>{result['error']}</div>"
         return (
             err, None, err, "", "",
-            err_html,         # faith_xai
             err_html,         # cove_summary
             _EMPTY_COVE_DF,   # cove_xai
             "<div style='color:#94a3b8;padding:8px;font-style:italic'>No docs — query failed.</div>",
         )
 
-    answer      = result["answer"]
-    # When the gate WITHHELD the answer, still surface the withheld draft so the
-    # user can see what was suppressed and judge for themselves (the CoVe /
-    # Faithfulness XAI panels below explain why).
-    if result.get("decision") == "abstain" and result.get("draft_answer"):
-        answer += (
-            "\n\n──────────\n"
-            "📝 Bản nháp đã bị giữ lại (để bạn tự đánh giá — xem CoVe / Faithfulness bên dưới):\n\n"
-            + result["draft_answer"]
+    answer = result["answer"]
+
+    sources = result.get("sources", [])
+    if sources:
+        sources_df = pd.DataFrame([{
+            "Doc ID":    s.get("doc_id",      ""),
+            "Title":     (s.get("title",      "") or "")[:60],
+            "Authority": s.get("authority",   ""),
+            "Issued":    s.get("issue_date",  ""),
+            "Excerpt":   (s.get("excerpt",    "") or "")[:120],
+        } for s in sources])
+    else:
+        sources_df = pd.DataFrame(
+            columns=["Doc ID", "Title", "Authority", "Issued", "Excerpt"]
         )
+
     info        = _format_info(result)
     trace_md    = _format_trace(result.get("trace", []))
     analysis_md = _format_analysis(result.get("analysis"))
+    cove_sum    = _format_cove_summary(result)
+    cove_df     = _format_cove_xai(result)
+    docs_html   = _format_docs_xai(result)
 
-    rows = []
-    for s in result["sources"]:
-        title = s.get("title", "")
-        rows.append({
-            "doc_id":    s["doc_id"],
-            "title":     (title[:65] + "…") if len(title) > 65 else title,
-            "authority": s.get("authority", ""),
-            "issued":    s.get("issue_date", ""),
-            "excerpt":   s.get("excerpt", ""),
-        })
-    sources_df = pd.DataFrame(rows) if rows else pd.DataFrame(
-        columns=["doc_id", "title", "authority", "issued", "excerpt"]
+    return (
+        answer,
+        sources_df,
+        info,
+        trace_md,
+        analysis_md,
+        cove_sum,
+        cove_df,
+        docs_html,
     )
-
-    # XAI outputs
-    faith_html    = _format_faithfulness_xai(result)
-    cove_summary  = _format_cove_summary(result)
-    cove_df       = _format_cove_xai(result)
-    docs_html     = _format_docs_xai(result)
-
-    return (answer, sources_df, info, trace_md, analysis_md,
-            faith_html, cove_summary, cove_df, docs_html)
 
 
 # ---------------------------------------------------------------------------
@@ -568,7 +429,6 @@ _METRIC_STYLE: dict[str, tuple[str, str]] = {
     "precision": ("Precision@k",    "#f472b6"),
     "map":       ("MAP",            "#fbbf24"),
     "latency":   ("Latency (ms)",   "#f97316"),
-    "faith_nli": ("Faithfulness NLI","#34d399"),
 }
 
 
@@ -587,7 +447,7 @@ def _apply_dark(ax: plt.Axes) -> None:
 def _make_bar_charts(df: pd.DataFrame, recall_k: int, ndcg_k: int) -> plt.Figure:
     """
     Grouped bar chart for all IR metrics + latency.
-    New metrics (MRR, MAP, P@k, faithfulness_nli) appear automatically if present.
+    New metrics (MRR, MAP, P@k) appear automatically if present in the results.
     """
     recall_key = f"recall@{recall_k}"
     ndcg_key   = f"ndcg@{ndcg_k}"
@@ -600,7 +460,6 @@ def _make_bar_charts(df: pd.DataFrame, recall_k: int, ndcg_k: int) -> plt.Figure
         (mrr_key,                "mrr"),
         (prec_key,               "precision"),
         ("map",                  "map"),
-        ("avg_faithfulness_nli", "faith_nli"),
         ("avg_latency_ms",       "latency"),
     ]
     plots = [(col, style_key) for col, style_key in candidate_plots if col in df.columns]
@@ -744,7 +603,6 @@ def do_benchmark(
     ndcg_k:       int,
     use_ragas:    bool,
     per_type:     bool,
-    check_faith:  bool,
 ):
     """
     Returns 5 outputs:
@@ -759,7 +617,6 @@ def do_benchmark(
         int(sample_n), int(recall_k), int(ndcg_k),
         use_ragas          = use_ragas,
         per_type_breakdown = per_type,
-        check_faithfulness = check_faith,
     )
 
     if "error" in result:
@@ -801,9 +658,8 @@ def do_benchmark(
 
     n_queries = int(sample_n) if sample_n > 0 else "all"
     extras = []
-    if use_ragas:   extras.append("RAGAS")
-    if check_faith: extras.append("NLI-faithfulness")
-    if per_type:    extras.append("per-type breakdown")
+    if use_ragas: extras.append("RAGAS")
+    if per_type:  extras.append("per-type breakdown")
     extra_str = "  ·  ".join(extras) if extras else ""
     csv_note = (
         f"✅ {len(strategies)} strategies  ·  {n_queries} queries"
@@ -836,11 +692,10 @@ _XAI_PLACEHOLDER = (
     "Run a query to see the explainability panel.</div>"
 )
 
-with gr.Blocks(title="AIO Agentic RAG") as demo:
+with gr.Blocks(title="Vietnamese Law Agentic RAG QnA system") as demo:
 
     gr.Markdown(
-        "# 🇻🇳 AIO Agentic RAG\n"
-        "### Vietnamese Legal Document QA  ·  6 Retrieval Strategies"
+        "#Vietnamese Law Agentic RAG QnA system\n"
     )
 
     status_box = gr.Textbox(label="System Status", interactive=False, max_lines=1)
@@ -888,8 +743,7 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
                 )
 
             # Right: stacked panels — Execution Trace, Query Analysis, CoVe
-            # Claim Analysis & Document Explanation, Faithfulness XAI — all
-            # rendered open/visible at once (no Tabs/Accordion clicks needed).
+            # Claim Analysis & Document Explanation — rendered open/visible at once.
             with gr.Column(scale=2):
                 gr.Markdown("#### 🛤️ Execution Trace")
                 trace_box = gr.Markdown(
@@ -906,10 +760,10 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
                 gr.Markdown("#### 🔬 CoVe Claim Analysis & Document Explanation")
                 gr.Markdown(
                     "**Chain-of-Verification** extracts factual claims from the generated answer "
-                    "and checks each against the retrieved evidence using BM25 ranking + NLI.  \n"
-                    "- ✅ **Supported** — entailment ≥ 0.40  \n"
-                    "- ⚠️ **No evidence** — high neutral score (claim not found in docs)  \n"
-                    "- ❌ **Contradicted** — high contradiction score (claim conflicts with docs)"
+                    "and checks each against the retrieved evidence using reranker selection + LLM judgment.  \n"
+                    "- ✅ **Supported** — LLM judged the evidence supports the claim  \n"
+                    "- ⚠️ **No evidence** — evidence does not address the claim  \n"
+                    "- ❌ **Contradicted** — LLM judged the evidence conflicts with the claim"
                 )
                 cove_summary = gr.HTML(value=_XAI_PLACEHOLDER)
                 with gr.Row():
@@ -924,15 +778,6 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
                     with gr.Column(scale=2):
                         gr.Markdown("##### Retrieved document details")
                         docs_xai = gr.HTML(value=_XAI_PLACEHOLDER)
-
-                gr.Markdown("#### 🔍 Faithfulness XAI")
-                gr.Markdown(
-                    "**Why is the faithfulness score high or low?**  \n"
-                    "Each sentence in the answer is checked against the retrieved documents "
-                    "using an NLI cross-encoder (mDeBERTa-v3-XNLI).  \n"
-                    "Green = entailed · Amber = no evidence · Red = contradicts docs"
-                )
-                faith_xai = gr.HTML(value=_XAI_PLACEHOLDER)
 
         # ── Example questions ─────────────────────────────────────────────────
         gr.Examples(
@@ -954,7 +799,7 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
         _QUERY_OUTPUTS = [
             answer_box, sources_table, info_lbl,
             trace_box, analysis_box,
-            faith_xai, cove_summary, cove_xai, docs_xai,
+            cove_summary, cove_xai, docs_xai,
         ]
 
         strategy_in.change(
@@ -1000,14 +845,11 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
             ndcg_k_in   = gr.Number(value=10, label="nDCG / MRR @ k", precision=0, minimum=1)
 
         with gr.Row():
-            use_ragas_in   = gr.Checkbox(
+            use_ragas_in = gr.Checkbox(
                 value=False, label="🧪 RAGAS  (generates LLM answers — slow)",
             )
-            per_type_in    = gr.Checkbox(
+            per_type_in  = gr.Checkbox(
                 value=False, label="📂 Per-type breakdown  (factual / multi_hop / temporal / reasoning)",
-            )
-            check_faith_in = gr.Checkbox(
-                value=False, label="🔍 NLI Faithfulness  (runs mDeBERTa on generated answers — slow)",
             )
 
         run_btn      = gr.Button("▶ Run Benchmark", variant="primary", size="lg")
@@ -1051,7 +893,6 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
 | **MRR@k** | 1 / rank of the first relevant doc | Single-answer queries — how fast do we hit anything? |
 | **Precision@k** | Fraction of top-k that are relevant | Precision — how noisy is the result list? |
 | **MAP** | Mean Average Precision (full ranking) | Comprehensive ranking quality across all relevant docs |
-| **Faithfulness NLI** | NLI entailment rate of generated answer | Answer grounding — does the model stick to retrieved docs? |
 | **RAGAS faithfulness** | LLM-judged answer faithfulness | Semantic faithfulness (requires OpenAI key) |
 | **avg_latency_ms** | Wall-clock retrieval + generation time | Efficiency / production suitability |
 
@@ -1064,7 +905,7 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
         run_btn.click(
             fn      = do_benchmark,
             inputs  = [strategies_chk, sample_n_in, recall_k_in, ndcg_k_in,
-                       use_ragas_in, per_type_in, check_faith_in],
+                       use_ragas_in, per_type_in],
             outputs = [bench_status, bench_table, bench_type_table, bench_bar, bench_radar],
         )
 
@@ -1084,20 +925,22 @@ with gr.Blocks(title="AIO Agentic RAG") as demo:
 | 2 | **Retrieval** | Strategy-specific document retrieval |
 | 3 | **Parent-doc expansion** | Lift chunks to full Điều (article) context |
 | 4 | **Generate** | LLM answer with cited sources |
-| 5 | **Chain-of-Verification** | Critic LLM: extract claims → BM25 rank per claim → NLI verify → revise |
-| 6 | **Faithfulness check** | NLI entailment gate; abstain if < 30 % sentences grounded |
+| 5 | **Chain-of-Verification** | Critic LLM: extract claims → reranker selects evidence → LLM verdict → annotate |
+| 6 | **Answer gate** | CoVe-primary graduated decision: answer / hedge / abstain |
 
 ## XAI Panels
 
 | Panel | Location | What it shows |
 |-------|----------|---------------|
-| **Faithfulness XAI** | Right column → 🔍 tab | Per-sentence entailment/neutral/contradiction with colour bars |
-| **CoVe Claims** | Accordion below results | Per-claim NLI scores + verification question |
-| **Document Details** | Accordion below results | Retrieved doc cards with metadata + excerpt |
+| **CoVe Claims** | Right column | Per-claim LLM verdict + verification question |
+| **Document Details** | Right column | Retrieved doc cards with metadata + excerpt |
 """)
 
     demo.load(fn=check_health, outputs=status_box)
 
 
 if __name__ == "__main__":
-    demo.launch(server_name="0.0.0.0", server_port=7860, show_error=True, theme=green_theme)
+    import os
+    port = int(os.environ.get("GRADIO_SERVER_PORT", 7860))
+    demo.launch(server_name="0.0.0.0", server_port=port, show_error=True,
+                theme=green_theme)

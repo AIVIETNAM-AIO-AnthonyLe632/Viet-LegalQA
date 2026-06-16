@@ -43,24 +43,15 @@ class QueryAnalysisResult(BaseModel):
 # XAI (Explainability) models
 # ---------------------------------------------------------------------------
 
-class NLISentenceDetail(BaseModel):
-    """Per-sentence three-way NLI breakdown for faithfulness XAI panel."""
-    sentence:       str
-    entailment:     float   # probability premise entails sentence
-    neutral:        float   # probability no strong relationship
-    contradiction:  float   # probability premise contradicts sentence
-    passed:         bool    # True if entailment >= SENTENCE_THRESHOLD
-
-
 class CoVeClaimDetail(BaseModel):
     """Per-claim CoVe verification result for XAI panel."""
     text:           str     # verbatim claim extracted from the answer
     verification_q: str     # question used to retrieve evidence for this claim
-    supported:      bool    # True if entailment >= threshold
+    supported:      bool    # True if LLM verdict is 'supported'
+    contradicted:   bool = False   # True if LLM verdict is 'contradicted'
     status:         str = "not_proven"  # 'supported' | 'contradicted' | 'not_proven'
-    entailment:     float
-    neutral:        float
-    contradiction:  float
+    importance:     str = "standard"   # 'critical' | 'standard' | 'ancillary' (#7)
+    reason:         str = ""           # LLM explanation for the verdict (#2 / #9)
 
 
 class QueryResponse(BaseModel):
@@ -71,7 +62,6 @@ class QueryResponse(BaseModel):
     latency_ms: float
     trace: list[TraceStep] = []
     analysis: QueryAnalysisResult | None = None
-    faithfulness_score: float | None = None  # fraction of sentences NLI-entailed (advisory)
     abstained: bool = False                   # True if answer was replaced by refusal
     decision: str = "answer"                  # gate verdict: 'answer' | 'hedge' | 'abstain'
     gate_reason: str = ""                     # human-readable reason for the gate decision
@@ -80,15 +70,12 @@ class QueryResponse(BaseModel):
     cove_revision_made: bool = False          # True if CoVe rewrote the answer
 
     # ── CoVe three-way aggregates (contradicted ≠ merely unproven) ──────────
-    cove_n_contradicted: int | None = None    # claims the docs actively disprove
-    cove_n_not_proven:   int | None = None    # claims with no supporting evidence
-    cove_support_rate:   float | None = None  # supported / total claims
-    cove_avg_entailment: float | None = None  # mean entailment across claims
+    cove_n_contradicted:        int   | None = None   # claims the docs actively disprove
+    cove_n_not_proven:          int   | None = None   # claims with no supporting evidence
+    cove_support_rate:          float | None = None   # supported / total claims
+    cove_weighted_support_rate: float | None = None   # importance-weighted support rate (#7)
 
     # ── XAI fields ──────────────────────────────────────────────────────────
-    nli_detail:        list[NLISentenceDetail] = []   # per-sentence NLI scores
-    avg_contradiction: float | None            = None  # mean contradiction across sentences
-    avg_neutral:       float | None            = None  # mean neutral across sentences
     cove_claims:       list[CoVeClaimDetail]   = []   # per-claim CoVe analysis
 
 
@@ -107,10 +94,6 @@ class BenchmarkRequest(BaseModel):
     per_type_breakdown: bool = Field(
         False,
         description="Compute separate metric averages per query_type (factual/multi_hop/temporal/reasoning)",
-    )
-    check_faithfulness: bool = Field(
-        False,
-        description="Run custom NLI faithfulness gate (mDeBERTa) on generated answers — requires LLM calls",
     )
     labeled_only: bool = Field(
         True,

@@ -6,7 +6,7 @@ Pipeline (in order):
     3. Parent-doc expansion  — lift each chunk to its full Điều context
     4. Answer generation     — LLM with expanded docs
     5. Chain-of-Verification — critic LLM flags/rewrites unverified claims
-    6. Faithfulness check    — NLI entailment gate; abstain if < 50 % sentences pass
+    6. Answer gate           — CoVe-primary graduated decision: answer / hedge / abstain
 """
 from __future__ import annotations
 
@@ -287,21 +287,39 @@ async def query(request: QueryRequest) -> QueryResponse:
     # questions, fast single-shot generation otherwise (it routes internally).
     # Generation always uses the original (user-visible) question; retrieval used
     # the rewritten query — intentional separation.
+    #
+    # ReAct retrieval loop: pass a retrieve_fn so the reasoner can fetch fresh
+    # evidence for uncovered sub-issues (follow-the-citation multi-hop).
+    # Uses hybrid search as the gap-filling strategy — broad enough to surface
+    # new documents without the latency of graph traversal on every gap query.
     from src.agents.reasoner import reason_and_answer
+    from src.retrieval.hybrid import hybrid_search
+    from src.tools.retrieval_tools import _get_bm25, _get_store
+
+    def _gap_retrieve(query: str, k: int) -> list:
+        return hybrid_search(_get_store(), _get_bm25(), query, k=k)
+
+    # Evidence-coverage signal: the reasoner fills this with how many legal
+    # sub-issues it could not ground in the retrieved docs (required-evidence
+    # concept). The answer gate consumes it so a "supported but incomplete"
+    # answer is hedged rather than presented as confident.
+    coverage: dict = {}
 
     t_gen = time.perf_counter()
     try:
-        answer = reason_and_answer(request.question, docs_list, analysis=analysis)
+        answer = reason_and_answer(
+            request.question,
+            docs_list,
+            analysis=analysis,
+            retrieve_fn=_gap_retrieve,
+            trace=trace,
+            coverage=coverage,
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Generation error: {e}")
 
     trace.append(_ts("✍️", "Generate answer (grounded reasoner)",
                       f"{len(docs_list)} docs in context", t_gen))
-
-    # Save the raw LLM answer so faithfulness sees it without CoVe markers.
-    # CoVe injects "[Needs verification]" into the text; if we run NLI on that
-    # revised answer the markers confuse the model and guarantee low scores.
-    original_answer = answer
 
     # ── Step 5: Chain-of-Verification ───────────────────────────────────────
     cove_n_unverified: int | None  = None
@@ -324,34 +342,18 @@ async def query(request: QueryRequest) -> QueryResponse:
     except Exception as exc:
         print(f"[query] CoVe failed (skipped): {exc}")
 
-    # ── Step 6: NLI faithfulness check ──────────────────────────────────────
-    # Always check the ORIGINAL generated answer, not the CoVe-revised text.
-    # CoVe is a claim-level critic; faithfulness is a grounding check.
-    # Running NLI on a CoVe-revised answer that contains "[Needs verification]"
-    # markers double-penalises the same unverified claims and consistently
-    # pushes the score below the abstain threshold even for correct answers.
-    faith_score: float | None = None
-    abstained                 = False
-    faith_result              = None   # saved for XAI
-    decision                  = "answer"
-    gate_reason               = ""
-    draft_answer              = answer  # pre-gate answer (CoVe-revised or original)
+    # ── Step 6: Answer gate (CoVe-primary, graduated: answer/hedge/abstain) ──
+    abstained    = False
+    decision     = "answer"
+    gate_reason  = ""
+    draft_answer = answer  # pre-gate answer (CoVe-revised or original)
     try:
-        from src.agents.faithfulness import check_faithfulness, _ABSTAIN_MSG_VI
-        from src.agents.answer_gate import decide, LOW_CONFIDENCE_NOTICE_VI
-        t_faith      = time.perf_counter()
-        # Faithfulness is now ADVISORY (shown in XAI), not a veto — sentence-level
-        # NLI over-rejects structured legal answers. The gate decision is made by
-        # answer_gate.decide() from the CoVe claim-level signals.
-        faith        = check_faithfulness(original_answer, docs_list)
-        faith_result = faith               # ← keep for XAI
-        faith_score  = faith.score
-        n_flagged    = len(faith.flagged)
+        import math
+        from src.agents.answer_gate import decide, LOW_CONFIDENCE_NOTICE_VI, _ABSTAIN_MSG_VI
 
         # Retrieval confidence = relevance of the BEST retrieved doc, normalised
         # to 0–1 (sigmoid of the reranker score). Drives the no-evidence reject.
         # Only present when the path reranked (reranker/agentic); None otherwise.
-        import math
         _scores = [d["metadata"].get("rerank_score") for d in docs_list
                    if isinstance(d.get("metadata"), dict)
                    and d["metadata"].get("rerank_score") is not None]
@@ -359,7 +361,10 @@ async def query(request: QueryRequest) -> QueryResponse:
             1.0 / (1.0 + math.exp(-max(_scores))) if _scores else None
         )
 
-        gate        = decide(cove_result, faith, retrieval_confidence=retrieval_confidence)
+        t_gate  = time.perf_counter()
+        gate    = decide(cove_result,
+                         retrieval_confidence=retrieval_confidence,
+                         coverage=coverage)
         decision    = gate.decision
         gate_reason = gate.reason
 
@@ -373,19 +378,23 @@ async def query(request: QueryRequest) -> QueryResponse:
             answer    = LOW_CONFIDENCE_NOTICE_VI + draft_answer
             abstained = False
             status    = f"⚠️ low confidence ({gate.reason})"
-        else:  # answer
+        else:
             status    = f"✅ answered ({gate.reason})"
 
+        cov_note = ""
+        if coverage.get("n_subissues"):
+            cov_note = (f" | coverage {coverage['n_covered']}/{coverage['n_subissues']} "
+                        f"sub-issues grounded")
         trace.append(_ts(
-            "🔍", "Answer gate (CoVe-primary, faithfulness advisory)",
-            f"{status} | faith={faith.score:.0%} advisory | {n_flagged} sentence(s) flagged",
-            t_faith,
+            "🛡️", "Answer gate (CoVe-primary)",
+            f"{status}{cov_note}",
+            t_gate,
         ))
     except Exception as exc:
         print(f"[query] answer gate failed (skipped): {exc}")
 
     # ── Build response ───────────────────────────────────────────────────────
-    from src.api.schemas import NLISentenceDetail, CoVeClaimDetail
+    from src.api.schemas import CoVeClaimDetail
 
     sources = [
         SourceDocument(
@@ -407,22 +416,16 @@ async def query(request: QueryRequest) -> QueryResponse:
         rewritten_query= analysis.rewritten_query,
     ) if analysis is not None else None
 
-    # XAI: per-sentence NLI detail
-    nli_detail_out = [
-        NLISentenceDetail(**d)
-        for d in (faith_result.nli_detail if faith_result else [])
-    ]
-
     # XAI: per-claim CoVe breakdown
     cove_claims_out = [
         CoVeClaimDetail(
             text           = c.text,
             verification_q = c.verification_q,
             supported      = c.supported,
+            contradicted   = c.contradicted,
             status         = c.status,
-            entailment     = c.entailment,
-            neutral        = c.neutral,
-            contradiction  = c.contradiction,
+            importance     = c.importance,
+            reason         = c.reason,
         )
         for c in (cove_result.claims if cove_result else [])
     ]
@@ -435,20 +438,16 @@ async def query(request: QueryRequest) -> QueryResponse:
         latency_ms         = latency_ms,
         trace              = [TraceStep(**s) for s in trace],
         analysis           = analysis_result,
-        faithfulness_score = faith_score,
         abstained          = abstained,
         decision           = decision,
         gate_reason        = gate_reason,
         draft_answer       = draft_answer,
         cove_n_unverified  = cove_n_unverified,
         cove_revision_made = cove_revision_made,
-        cove_n_contradicted = cove_result.n_contradicted   if cove_result else None,
-        cove_n_not_proven   = cove_result.n_not_proven     if cove_result else None,
-        cove_support_rate   = cove_result.support_rate     if cove_result else None,
-        cove_avg_entailment = cove_result.avg_entailment   if cove_result else None,
+        cove_n_contradicted        = cove_result.n_contradicted        if cove_result else None,
+        cove_n_not_proven          = cove_result.n_not_proven          if cove_result else None,
+        cove_support_rate          = cove_result.support_rate          if cove_result else None,
+        cove_weighted_support_rate = cove_result.weighted_support_rate if cove_result else None,
         # XAI
-        nli_detail         = nli_detail_out,
-        avg_contradiction  = round(faith_result.avg_contradiction, 3) if faith_result else None,
-        avg_neutral        = round(faith_result.avg_neutral,       3) if faith_result else None,
         cove_claims        = cove_claims_out,
     )

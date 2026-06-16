@@ -20,7 +20,6 @@ async def run_benchmark(request: BenchmarkRequest) -> BenchmarkResponse:
             sample_n            = n,
             use_ragas           = request.use_ragas,
             per_type_breakdown  = request.per_type_breakdown,
-            check_faithfulness  = request.check_faithfulness,
             labeled_only        = request.labeled_only,
             subset              = request.subset,
         )

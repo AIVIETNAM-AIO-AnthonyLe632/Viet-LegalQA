@@ -66,8 +66,64 @@ def test_llm_rewrite_only_when_enabled_and_contradiction():
     assert res.verified_answer == "LLM REWRITTEN"
 
 
+# ---------------------------------------------------------------------------
+# Verification-question repair (_repair_verif_q) — all pure Python, no deps
+# ---------------------------------------------------------------------------
+
+from src.agents.cove import _repair_verif_q
+
+_QUESTION = "Luật Đất đai 2024 có hiệu lực từ ngày nào?"
+
+def test_repair_doc_number_substitution():
+    """'Nghị quyết này' → 'Nghị quyết 171/2023/QH15' when answer names it."""
+    answer = ("Theo Nghị quyết 171/2023/QH15 của Quốc hội, "
+              "Luật Đất đai 2024 có hiệu lực từ ngày 01/01/2025.")
+    vq = "Nghị quyết này có hiệu lực thi hành từ ngày nào?"
+    repaired = _repair_verif_q(vq, "claim text", answer, _QUESTION)
+    assert "171/2023/QH15" in repaired, repaired
+    assert "này" not in repaired, repaired
+
+def test_repair_law_name_year_substitution():
+    """'Luật này' → 'Luật Đất đai 2024' when answer names it."""
+    answer = "Luật Đất đai 2024 (Luật số 31/2024/QH15) quy định như sau..."
+    vq = "Luật này có hiệu lực từ ngày nào?"
+    repaired = _repair_verif_q(vq, "", answer, _QUESTION)
+    # Should contain the doc number (doc number takes priority over name+year)
+    assert "31/2024/QH15" in repaired or "Đất đai" in repaired, repaired
+    assert "Luật này" not in repaired, repaired
+
+def test_repair_noop_when_already_specific():
+    """A question without demonstratives is returned unchanged."""
+    vq = "Nghị quyết 171/2023/QH15 có hiệu lực thi hành từ ngày nào?"
+    assert _repair_verif_q(vq, "", "", _QUESTION) == vq
+
+def test_repair_context_prefix_fallback():
+    """When no antecedent found, original question is prepended as context."""
+    vq = "Nghị quyết này có hiệu lực từ ngày nào?"
+    repaired = _repair_verif_q(vq, "", "", _QUESTION)
+    assert _QUESTION in repaired, repaired
+    # Fallback still contains the original question fragment
+    assert "Nghị quyết" in repaired, repaired
+
+def test_repair_claim_text_used_as_secondary():
+    """Entity in claim_text (not answer_text) is still resolved."""
+    claim = "Nghị quyết 171/2023/QH15 quy định ngày hiệu lực."
+    vq = "Nghị quyết này quy định gì về ngày hiệu lực?"
+    repaired = _repair_verif_q(vq, claim, "", _QUESTION)
+    assert "171/2023/QH15" in repaired, repaired
+
+def test_repair_multiple_deictics_in_one_question():
+    """All occurrences of vague references are repaired, not just the first."""
+    answer = ("Nghị định 10/2023/NĐ-CP và Thông tư 02/2023/TT-BTC "
+              "quy định về điều kiện.")
+    vq = "Nghị định này và Thông tư này có hiệu lực từ ngày nào?"
+    repaired = _repair_verif_q(vq, "", answer, _QUESTION)
+    assert "10/2023/NĐ-CP" in repaired, repaired
+    assert "02/2023/TT-BTC" in repaired, repaired
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for fn in fns:
         fn(); print(f"  PASS  {fn.__name__}")
-    print(f"\n{len(fns)}/{len(fns)} cove-annotation tests passed")
+    print(f"\n{len(fns)}/{len(fns)} cove tests passed")

@@ -45,7 +45,7 @@ for q in QUESTIONS:
             continue
         print(f"Q: {q[:60]}", flush=True)
         print(f"  decision = {d.get('decision')!r}  | reason = {d.get('gate_reason')!r}", flush=True)
-        print(f"  abstained={d.get('abstained')}  faith(adv)={d.get('faithfulness_score')}  "
+        print(f"  abstained={d.get('abstained')}  "
               f"cove_support={d.get('cove_support_rate')}  contradicted={d.get('cove_n_contradicted')}  "
               f"not_proven={d.get('cove_n_not_proven')}", flush=True)
         print(f"  new-gate-fields-present = {all(k in d for k in ('decision','gate_reason','draft_answer'))}", flush=True)

@@ -43,8 +43,8 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="AIO Agentic RAG — Vietnamese Legal Benchmark",
-        description="Benchmarking 5 RAG strategies on Vietnamese legal documents",
+        title="Vietnamese Law Agentic RAG",
+        description="Benchmarking 6 RAG strategies on Vietnamese legal documents",
         version="0.1.0",
         lifespan=lifespan,
     )

@@ -28,7 +28,7 @@ if "detail" in d or "error" in d:
 
 print(f"\n=== Q: {Q}  ({dt:.1f}s) ===")
 print(f"decision = {d.get('decision')!r} | reason = {d.get('gate_reason')!r}")
-print(f"faith(adv)={d.get('faithfulness_score')} support={d.get('cove_support_rate')} "
+print(f"support={d.get('cove_support_rate')} "
       f"contra={d.get('cove_n_contradicted')} not_proven={d.get('cove_n_not_proven')}")
 
 print("\n=== retrieved sources (the premise pool) ===")

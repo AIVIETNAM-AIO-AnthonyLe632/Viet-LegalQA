@@ -32,11 +32,6 @@ def main():
         help="Break metrics down by query_type (factual/multi_hop/temporal/reasoning)",
     )
     parser.add_argument(
-        "--check-faithfulness",
-        action="store_true",
-        help="Generate LLM answers and run the custom NLI faithfulness gate (mDeBERTa)",
-    )
-    parser.add_argument(
         "--judge-correctness",
         action="store_true",
         help="Generate LLM answers and LLM-judge them vs answer_ground_truth "
@@ -55,7 +50,28 @@ def main():
         default=None,
         help="Restrict to one gold-set subset",
     )
+    parser.add_argument(
+        "--intent-accuracy",
+        action="store_true",
+        help="Score query-understanding intent vs gold query_type (confusion "
+             "matrix + per-class P/R) and exit. Needs only the LLM (no Chroma); "
+             "combine with --intent-no-llm to score the offline rule-based fallback.",
+    )
+    parser.add_argument(
+        "--intent-no-llm",
+        action="store_true",
+        help="With --intent-accuracy: score the rule-based intent fallback "
+             "(runs fully offline, no LLM call).",
+    )
     args = parser.parse_args()
+
+    # Intent-classification accuracy is an independent measurement of the most
+    # upstream module; it does not need the vector store, so run it standalone.
+    if args.intent_accuracy:
+        from src.evaluation.benchmark import evaluate_intent_accuracy
+        n = args.sample if args.sample > 0 else None
+        evaluate_intent_accuracy(use_llm=not args.intent_no_llm, sample_n=n)
+        return
 
     from src.evaluation.benchmark import run_benchmark, STRATEGIES
 
@@ -78,7 +94,6 @@ def main():
         sample_n=n,
         use_ragas=args.ragas,
         per_type_breakdown=args.per_type,
-        check_faithfulness=args.check_faithfulness,
         judge_correctness=args.judge_correctness,
         labeled_only=args.labeled_only,
         subset=args.subset,

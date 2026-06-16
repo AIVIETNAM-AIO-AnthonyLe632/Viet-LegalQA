@@ -182,7 +182,15 @@ def generate_answer_tool(query: str, docs_json: str) -> str:
         head = " — ".join(title_bits) if title_bits else (meta.get("doc_id") or "unknown")
 
         attrs = []
-        if meta.get("doc_id"):         attrs.append(f"doc_id: {meta['doc_id']}")
+        if meta.get("doc_id"):
+            did = str(meta["doc_id"])
+            # Vietnamese legal document numbers always contain "/" (e.g. "10/2019/NĐ-CP").
+            # A pure integer is a database primary key — do NOT label it as "doc_id"
+            # because the LLM will cite it as the legal document number (e.g. citing
+            # "169136" as "Nghị định số 169136" when the real number is in the title).
+            if "/" in did or any(c.isalpha() for c in did):
+                attrs.append(f"số hiệu: {did}")
+            # else: skip — not a citable legal reference
         if meta.get("authority"):      attrs.append(f"cơ quan: {meta['authority']}")
         if meta.get("issue_date"):     attrs.append(f"ban hành: {meta['issue_date']}")
         if meta.get("effective_date"): attrs.append(f"hiệu lực: {meta['effective_date']}")
@@ -202,16 +210,21 @@ def generate_answer_tool(query: str, docs_json: str) -> str:
             "content": (
                 "You are a legal assistant specializing in Vietnamese legal texts. "
                 "Answer the question based ONLY on the provided legal documents. "
-                "Each document includes its type, title, document number (doc_id), "
-                "issuing authority, date of issuance/effectiveness, and current validity status. "
-                "Cite the document number or title when stating a regulation, and note the "
-                "validity status (still in effect / expired) when it affects the answer. "
-                "SCOPE: prefer general-scope provisions (Luật / Nghị định áp dụng chung) for a "
-                "general question. If a provision applies only to a special population (e.g. "
-                "Công an nhân dân, quân đội, cán bộ công chức, or a specific province/sector), "
-                "state that scope explicitly and do NOT present it as the general rule — e.g. "
-                "'Lưu ý: quy định này chỉ áp dụng cho [đối tượng]; với người lao động phổ thông, "
-                "xem Luật Bảo hiểm xã hội chung'. "
+                "Each document header shows its type, title, issuing authority, date of "
+                "issuance/effectiveness, and current validity status. "
+                "When citing a document, use its TITLE or the 'số hiệu' field (e.g. "
+                "'10/2019/NĐ-CP'). NEVER cite a bare integer as a document number — "
+                "if a header shows only a number with no '/', that is an internal database "
+                "identifier, not a legal document number. Use the title instead. "
+                "TEMPORAL CONSISTENCY: a Nghị định, Thông tư, or Quyết định can only "
+                "amend or implement a Luật that was ALREADY enacted (the 'ban hành' date "
+                "of the amending instrument must be AFTER the Luật's effective date). "
+                "If a document predates the Luật it purportedly amends, do NOT present "
+                "that amendment as valid — state the inconsistency instead. "
+                "SCOPE: prefer general-scope provisions for a general question. If a "
+                "provision applies only to a special population (Công an nhân dân, quân "
+                "đội, cán bộ công chức, or a specific province/sector), state that scope "
+                "explicitly and do NOT present it as the general rule. "
                 "If the information cannot be found in the documents, say so explicitly."
             ),
         },
