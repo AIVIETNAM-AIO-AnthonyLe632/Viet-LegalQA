@@ -77,12 +77,6 @@ Can legal knowledge graphs improve citation grounding and explainability?
 
 ---
 
-# RQ4
-
-Can Graph Neural Networks improve multi-hop legal reasoning over legal knowledge graphs?
-
----
-
 # 5. Research Hypotheses
 
 ---
@@ -102,12 +96,6 @@ Graph-aware reasoning improves citation grounding and explanation quality.
 # H3
 
 Validation layers reduce hallucination rates in generated legal answers.
-
----
-
-# H4
-
-GNN-enhanced graph reasoning improves implicit legal relationship modeling.
 
 ---
 
@@ -241,15 +229,6 @@ Checks:
 
 ---
 
-# 6.6 Graph Neural Networks (Future Extension)
-
-The project explores GNN-based reasoning for learning implicit legal relationships.
-
-Possible models:
-
-* R-GCN
-* HGT
-* Temporal GNN
 
 Potential applications:
 
@@ -320,7 +299,6 @@ The project compares multiple systems:
 | Hybrid RAG             | BM25 + dense retrieval      |
 | Graph RAG              | graph-enhanced retrieval    |
 | Graph RAG + Validation | hallucination-aware         |
-| Graph RAG + GNN        | future extension            |
 
 ---
 
@@ -412,12 +390,6 @@ A methodology for temporal legal reasoning in Vietnamese legal systems.
 
 ---
 
-# Contribution 5 (Future)
-
-Investigation of GNN-enhanced legal reasoning over legal graphs.
-
----
-
 # 11. Novelty
 
 The project introduces novelty through:
@@ -426,7 +398,6 @@ The project introduces novelty through:
 * legal dependency modeling
 * hallucination-aware validation
 * temporal legal reasoning
-* future GNN integration for legal QA
 
 While graph reasoning and GNNs exist in general QA research, Vietnamese legal graph reasoning remains highly underexplored.
 
@@ -495,7 +466,6 @@ Potential future research directions include:
 * precedent-based reasoning
 * reinforcement learning over legal graphs
 * multi-agent legal reasoning
-* temporal graph neural networks
 
 ---
 
@@ -514,4 +484,3 @@ The project may serve as a foundation for future Vietnamese legal AI systems req
 * grounded reasoning
 * explainability
 * legal traceability
-* temporal consistency
